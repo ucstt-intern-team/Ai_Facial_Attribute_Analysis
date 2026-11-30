@@ -1,4 +1,6 @@
-# DeepFaces CRUD Dashboard
+# Ai_Facial_Attribute_Analysis
+
+## DeepFaces CRUD Dashboard
 
 A small Next.js, TypeScript, and Tailwind CSS app for signing in with Supabase Auth and managing the `public.users` and `public.tasks` tables.
 
