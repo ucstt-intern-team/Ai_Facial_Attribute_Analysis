@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, LoaderCircle, Plus } from "lucide-react";
+import { Database, Plus } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppTab, TaskInput, TaskRow, ToastMessage, UserInput, UserRow } from "@/types";
@@ -9,6 +9,7 @@ import { getErrorMessage } from "@/lib/utils";
 import AuthScreen from "@/components/auth-screen";
 import DashboardShell from "@/components/dashboard-shell";
 import OverviewPage from "@/components/overview-page";
+import { AuthLoadingSkeleton, WorkspaceLoadingSkeleton } from "@/components/loading-skeletons";
 import { PrimaryButton, Toast } from "@/components/ui";
 import CreateTaskDialog from "@/components/tasks/create-task";
 import DeleteTaskDialog from "@/components/tasks/delete-task";
@@ -79,6 +80,7 @@ export default function Dashboard() {
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "SIGNED_IN") setLoadingData(true);
       setSession(nextSession);
       if (event === "SIGNED_IN") window.setTimeout(() => { if (mounted) void loadData(); }, 0);
       if (event === "SIGNED_OUT") {
@@ -235,14 +237,14 @@ export default function Dashboard() {
   }
 
   if (!authReady) {
-    return <div className="flex min-h-screen items-center justify-center bg-[#f6f7fb]"><div className="flex items-center gap-3 text-sm font-medium text-slate-500"><LoaderCircle size={19} className="animate-spin text-violet-600" />Preparing your workspace…</div></div>;
+    return <AuthLoadingSkeleton />;
   }
 
   if (!session) return <AuthScreen />;
 
   const displayName = session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
-  const title = activeTab === "overview" ? "Your workspace at a glance" : activeTab === "tasks" ? "Tasks" : "Users";
-  const description = activeTab === "overview" ? "Here’s what’s happening in your workspace." : activeTab === "tasks" ? "Plan, assign, and track work across your team." : "Manage the people in your workspace.";
+  const title = activeTab === "tasks" ? "Review queue" : "Identity registry";
+  const description = activeTab === "tasks" ? "Track identity checks, follow-ups, and manual review work." : "Manage the people and identity records in this workspace.";
 
   function openTask(task: TaskRow) {
     setActiveTab("tasks");
@@ -250,22 +252,21 @@ export default function Dashboard() {
   }
 
   return (
-    <DashboardShell activeTab={activeTab} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} onNavigate={navigate} onSignOut={signOut} onCreateTask={() => setDialog({ kind: "create-task" })}>
-      <main className="mx-auto max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9">
-        <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-          <div><p className="text-sm font-semibold capitalize text-violet-700">{activeTab === "overview" ? `Hello, ${displayName}` : "Manage your workspace"}</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>
+    <DashboardShell activeTab={activeTab} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} pendingReviewCount={tasks.filter((task) => (task.status || "pending") === "pending").length} onNavigate={navigate} onSignOut={signOut} onCreateTask={() => setDialog({ kind: "create-task" })}>
+      <main className="mx-auto max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8">
+        {activeTab !== "overview" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+          <div><p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-700">Workspace / Operations</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>
           <div className="flex items-center gap-2">
-            {activeTab === "tasks" && <PrimaryButton onClick={() => setDialog({ kind: "create-task" })}><Plus size={16} /> New task</PrimaryButton>}
-            {activeTab === "users" && <PrimaryButton onClick={() => setDialog({ kind: "create-user" })}><Plus size={16} /> Add user</PrimaryButton>}
-            {activeTab === "overview" && <PrimaryButton onClick={() => setDialog({ kind: "create-task" })}><Plus size={16} /> Create task</PrimaryButton>}
+            {activeTab === "tasks" && <PrimaryButton onClick={() => setDialog({ kind: "create-task" })}><Plus size={16} /> New review item</PrimaryButton>}
+            {activeTab === "users" && <PrimaryButton onClick={() => setDialog({ kind: "create-user" })}><Plus size={16} /> Add identity</PrimaryButton>}
           </div>
-        </div>
+        </div>}
 
         {dataError && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><div className="flex items-center gap-2"><Database size={17} /><span>{dataError}</span></div><button type="button" onClick={() => void loadData()} className="font-semibold underline underline-offset-2">Retry</button></div>}
 
-        {loadingData && !tasks.length && !users.length ? <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-slate-200 bg-white"><div className="flex items-center gap-2 text-sm text-slate-500"><LoaderCircle size={18} className="animate-spin text-violet-600" />Loading workspace data…</div></div> : (
+        {loadingData && !tasks.length && !users.length ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
           <>
-            {activeTab === "overview" && <OverviewPage tasks={tasks} users={users} onCreateTask={() => setDialog({ kind: "create-task" })} onOpenTask={openTask} onNavigateUsers={() => navigate("users")} />}
+            {activeTab === "overview" && <OverviewPage tasks={tasks} users={users} loading={loadingData} onCreateTask={() => setDialog({ kind: "create-task" })} onCreateUser={() => setDialog({ kind: "create-user" })} onOpenTask={openTask} onNavigateTasks={() => navigate("tasks")} onNavigateUsers={() => navigate("users")} />}
             {activeTab === "tasks" && <TaskList tasks={tasks} users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-task" })} onUpdate={(task) => setDialog({ kind: "update-task", task })} onDelete={(task) => setDialog({ kind: "delete-task", task })} />}
             {activeTab === "users" && <UserList users={users} tasks={tasks} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} />}
           </>

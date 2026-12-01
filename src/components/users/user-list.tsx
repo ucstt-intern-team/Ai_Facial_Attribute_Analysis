@@ -3,6 +3,7 @@
 import { Mail, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Avatar, EmptyState, IconButton, PrimaryButton, SearchBox } from "@/components/ui";
+import { Skeleton } from "@/components/ui/skeleton";
 import { countUserTasks, formatDate } from "@/lib/utils";
 import type { TaskRow, UserRow } from "@/types";
 
@@ -24,9 +25,9 @@ export default function UserList({ users, tasks, loading, onCreate, onUpdate, on
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20">
-      <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><p className="text-xs text-slate-400">{users.length} {users.length === 1 ? "person" : "people"} in your directory</p></div><SearchBox value={search} onChange={setSearch} placeholder="Search name or email" /></div>
-      {visibleUsers.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left"><thead className="bg-slate-50/80 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400"><tr><th className="px-6 py-3.5">User</th><th className="px-4 py-3.5">Email address</th><th className="px-4 py-3.5">Added</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleUsers.map((user) => <UserRow key={user.id} user={user} taskCount={countUserTasks(tasks, user.id)} onUpdate={() => onUpdate(user)} onDelete={() => onDelete(user)} />)}</tbody></table></div> : <EmptyState title={users.length ? "No matching users" : "Your directory is empty"} detail={users.length ? "Try a different name or email." : "Add a user to make them available for task assignments."} action={!users.length && <PrimaryButton onClick={onCreate}><Plus size={15} /> Add a user</PrimaryButton>} />}
-      <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 text-xs text-slate-400 sm:px-6"><span>Showing {visibleUsers.length} of {users.length} users</span>{loading && <span className="text-violet-600">Syncing…</span>}</div>
+      <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div><p className="text-xs text-slate-400">{users.length} {users.length === 1 ? "identity" : "identities"} in your directory</p></div><SearchBox value={search} onChange={setSearch} placeholder="Search name or email" /></div>
+      {visibleUsers.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left"><thead className="bg-slate-50/80 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400"><tr><th className="px-6 py-3.5">Identity</th><th className="px-4 py-3.5">Email address</th><th className="px-4 py-3.5">Added</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100">{visibleUsers.map((user) => <UserRow key={user.id} user={user} taskCount={countUserTasks(tasks, user.id)} onUpdate={() => onUpdate(user)} onDelete={() => onDelete(user)} />)}</tbody></table></div> : <EmptyState title={users.length ? "No matching identities" : "Your directory is empty"} detail={users.length ? "Try a different name or email." : "Add an identity to include them in your workspace and review queue."} action={!users.length && <PrimaryButton onClick={onCreate}><Plus size={15} /> Add identity</PrimaryButton>} />}
+      <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 text-xs text-slate-400 sm:px-6"><span>Showing {visibleUsers.length} of {users.length} identities</span>{loading && <span role="status" aria-label="Refreshing identity registry"><span className="sr-only">Refreshing identity registry</span><Skeleton className="h-3 w-16" /></span>}</div>
     </section>
   );
 }

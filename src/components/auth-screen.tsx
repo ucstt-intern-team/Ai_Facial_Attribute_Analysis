@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Fingerprint,
   LockKeyhole,
+  LoaderCircle,
   Mail,
   UserRound,
   Eye,
@@ -337,7 +338,7 @@ export default function AuthScreen() {
 
               <span className="relative">
                 {busy
-                  ? "Please wait..."
+                  ? <><LoaderCircle size={16} className="mr-2 inline animate-spin" />{mode === "signin" ? "Signing in..." : "Creating account..."}</>
                   : mode === "signin"
                     ? "Sign In"
                     : "Create Account"}

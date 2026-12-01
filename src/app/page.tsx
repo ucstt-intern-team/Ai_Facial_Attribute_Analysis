@@ -1,5 +1,5 @@
-import AuthScreen from "@/components/auth-screen";
+import Dashboard from "@/components/dashboard";
 
 export default function HomePage() {
-  return <AuthScreen />;
+  return <Dashboard />;
 }

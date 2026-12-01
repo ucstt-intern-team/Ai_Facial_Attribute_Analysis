@@ -1,6 +1,35 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
 :root {
+  --radius: 0.75rem;
+  --background: #f4f7fb;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --popover: #ffffff;
+  --popover-foreground: #111827;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #1e293b;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #eff6ff;
+  --accent-foreground: #1e40af;
+  --destructive: #e11d48;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #60a5fa;
+  --sidebar: #0c1b2d;
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgb(59 130 246 / 18%);
+  --sidebar-accent-foreground: #dbeafe;
+  --sidebar-border: rgb(255 255 255 / 9%);
+  --sidebar-ring: #60a5fa;
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -8,9 +37,42 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
 html {
   min-height: 100%;
-  background: #f6f7fb;
+  background: #f4f7fb;
 }
 
 body {
@@ -31,13 +93,13 @@ a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid rgb(139 92 246 / 34%);
+  outline: 3px solid rgb(59 130 246 / 38%);
   outline-offset: 2px;
 }
 
 ::selection {
-  color: #4c1d95;
-  background: #ede9fe;
+  color: #1e3a8a;
+  background: #dbeafe;
 }
 
 .field-input {
@@ -74,8 +136,8 @@ select:focus-visible {
 }
 
 .form-control:focus {
-  border-color: #c4b5fd;
-  box-shadow: 0 0 0 4px rgb(237 233 254 / 90%);
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 4px rgb(239 246 255 / 95%);
 }
 
 .form-control:disabled {
