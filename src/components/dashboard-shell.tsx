@@ -1,12 +1,16 @@
 "use client";
 
-import { ArrowRight, Bell, CheckCircle2, ChevronUp, ClipboardCheck, Fingerprint, LayoutDashboard, LogOut, ScanFace, UserRound } from "lucide-react";
+import { ArrowRight, Bell, CheckCircle2, ChevronUp, ClipboardCheck, Fingerprint, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SettingsIcon, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSidebar, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import type { LucideIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import type { AppRole, AppTab } from "@/types";
 import { AppMark, Avatar, ModalFrame } from "@/components/ui";
+import { Moon, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
+import { PersonStandingIcon } from "lucide-react/dist/lucide-react.suffixed.js";
+
 
 type Props = {
   activeTab: AppTab;
@@ -22,16 +26,19 @@ type Props = {
 };
 
 const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Command center", icon: LayoutDashboard },
-  { id: "tasks", label: "Review queue", icon: ClipboardCheck },
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "users", label: "Identity registry", icon: Fingerprint },
+  { id: "search", label: "Recognization", icon: PresentationIcon},
   { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "tasks", label: "Notification", icon: Bell },
+  { id: "setting", label: "Setting", icon: SettingsIcon },
 ];
 
 const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "My workspace", icon: LayoutDashboard },
   { id: "tasks", label: "My tasks", icon: ClipboardCheck },
   { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "setting", label: "Setting", icon: SettingsIcon },
 ];
 
 export default function DashboardShell(props: Props) {
@@ -50,7 +57,12 @@ function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendi
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"account" | "notifications" | null>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   useEffect(() => {
     if (!accountMenuOpen) return;
     function handlePointerDown(event: MouseEvent) {
@@ -117,11 +129,7 @@ function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendi
           </SidebarGroup>
 
           <div className="mt-auto px-2 pb-3 group-data-[collapsible=icon]:hidden">
-            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-200"><span className="size-1.5 rounded-full bg-blue-400" /> Human review</div>
-              <p className="mt-2 text-[11px] leading-5 text-slate-400">Keep follow-ups and manual identity checks visible to your team.</p>
-              <button type="button" onClick={createTask} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-300 transition hover:text-blue-200">New review item <ArrowRight size={13} /></button>
-            </div>
+            
           </div>
         </SidebarContent>
 
@@ -145,13 +153,50 @@ function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendi
         <SidebarRail />
       </Sidebar>
 
-      <SidebarInset className="min-w-0 bg-[#f4f7fb]">
-        <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-slate-200/80 bg-white/95 px-5 backdrop-blur sm:px-8">
-          <div className="flex items-center gap-3">
-            <SidebarTrigger aria-label="Toggle sidebar" className="-ml-2 size-9 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900" />
-            <div><p className="text-[11px] font-medium text-slate-400">DeepFaces <span className="px-1">/</span> <span className="text-slate-600">{title}</span></p><h1 className="mt-0.5 flex items-center gap-2 text-sm font-bold text-slate-900"><span className="flex size-6 items-center justify-center rounded-md bg-blue-50 text-blue-700"><PageIcon size={14} /></span>{title}</h1></div>
-          </div>
-        </header>
+      <SidebarInset className="min-w-0 bg-[var(--app-background)] transition-colors duration-300">
+       <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-[var(--border-color)] bg-[var(--card-background)]/95 px-5 backdrop-blur transition-colors duration-300 sm:px-8">
+
+  {/* Left Side - Existing Header */}
+  <div className="flex items-center gap-3">
+    <SidebarTrigger
+      aria-label="Toggle sidebar"
+      className="-ml-2 size-9 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+    />
+
+    <div>
+      <p className="text-[11px] font-medium text-[var(--secondary-text)]">
+        DeepFaces <span className="px-1">/</span>
+       <span className="text-[var(--primary-text)]">{title}</span>
+      </p>
+
+      <h1 className="mt-0.5 flex items-center gap-2 text-sm font-bold text-[var(--primary-text)]">
+        <span className="flex size-6 items-center justify-center rounded-md bg-blue-50 text-blue-700">
+          <PageIcon size={14} />
+        </span>
+        {title}
+      </h1>
+    </div>
+  </div>
+
+  {/* Right Side - Theme Toggle */}
+  <button
+    type="button"
+    aria-label="Toggle theme"
+    onClick={() =>
+      setTheme(theme === "dark" ? "light" : "dark")
+    }
+    className="flex size-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition-all duration-200 hover:bg-slate-100 hover:text-slate-900"
+  >
+    {mounted && (
+      theme === "dark" ? (
+        <Sun size={19} />
+      ) : (
+        <Moon size={19} />
+      )
+    )}
+  </button>
+
+</header>
         {children}
       </SidebarInset>
       {accountPanel === "account" && <ModalFrame title="Account" onClose={() => setAccountPanel(null)} width="max-w-[440px]">

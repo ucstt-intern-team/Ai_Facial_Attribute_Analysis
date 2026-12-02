@@ -1,5 +1,5 @@
 export type AppRole = "admin" | "user";
-export type AppTab = "overview" | "tasks" | "users" | "face";
+export type AppTab = "overview" | "tasks" | "users" | "face" |"setting" | "search";
 
 export type UserRow = {
   id: number;
