@@ -301,7 +301,7 @@ export default function Dashboard() {
   const description = activeTab === "tasks" ? (role === "admin" ? "Track identity checks, follow-ups, and manual review work." : "View and update the tasks assigned to your account.") : activeTab === "users" ? "Manage identities and their access roles." : activeTab === "face" ? "Set up or replace the face profile linked to your account." : "";
 
   return (
-    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} pendingReviewCount={tasks.filter((task) => (task.status || "pending") === "pending").length} onNavigate={navigate} onSignOut={signOut} onCreateTask={() => setDialog({ kind: "create-task" })}>
+    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} pendingReviewCount={tasks.filter((task) => (task.status || "pending") === "pending").length} onNavigate={navigate} onSignOut={signOut}>
       <main className="mx-auto max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8">
         {activeTab !== "overview" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div><p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-700">Workspace / {role === "admin" ? "Administration" : "Personal"}</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>

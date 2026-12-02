@@ -18,7 +18,6 @@ type Props = {
   children: ReactNode;
   onNavigate: (tab: AppTab) => void;
   onSignOut: () => void;
-  onCreateTask: () => void;
 };
 
 const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
@@ -45,7 +44,7 @@ export default function DashboardShell(props: Props) {
   );
 }
 
-function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendingReviewCount, children, onNavigate, onSignOut, onCreateTask }: Props) {
+function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendingReviewCount, children, onNavigate, onSignOut }: Props) {
   const { setOpenMobile } = useSidebar();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"account" | "notifications" | null>(null);
@@ -70,11 +69,6 @@ function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendi
   function navigate(tab: AppTab) {
     onNavigate(tab);
     setAccountPanel(null);
-    setOpenMobile(false);
-  }
-
-  function createTask() {
-    onCreateTask();
     setOpenMobile(false);
   }
 
@@ -116,13 +110,6 @@ function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendi
             </SidebarGroupContent>
           </SidebarGroup>
 
-          <div className="mt-auto px-2 pb-3 group-data-[collapsible=icon]:hidden">
-            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-200"><span className="size-1.5 rounded-full bg-blue-400" /> Human review</div>
-              <p className="mt-2 text-[11px] leading-5 text-slate-400">Keep follow-ups and manual identity checks visible to your team.</p>
-              <button type="button" onClick={createTask} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-blue-300 transition hover:text-blue-200">New review item <ArrowRight size={13} /></button>
-            </div>
-          </div>
         </SidebarContent>
 
         <SidebarFooter className="relative border-t border-sidebar-border">
@@ -157,7 +144,7 @@ function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendi
       {accountPanel === "account" && <ModalFrame title="Account" onClose={() => setAccountPanel(null)} width="max-w-[440px]">
         <div className="p-5 sm:p-6">
           <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4"><Avatar user={{ id: 1, name: displayName }} /><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{displayName}</p><p className="mt-1 truncate text-xs text-slate-500">{email}</p></div></div>
-          <div className="mt-5 space-y-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Access role</p><p className="mt-1 text-sm capitalize text-slate-700">{role}</p></div><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Sign-in method</p><p className="mt-1 text-sm text-slate-700">Email and password</p></div><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Profile source</p><p className="mt-1 text-sm leading-5 text-slate-700">Name and email are provided by your signed-in Supabase account.</p></div></div>
+          <div className="mt-5 space-y-3"><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Access role</p><p className="mt-1 text-sm capitalize text-slate-700">{role}</p></div><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Sign-in methods</p><p className="mt-1 text-sm text-slate-700">Email and password, or face verification</p></div><div><p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Profile source</p><p className="mt-1 text-sm leading-5 text-slate-700">Name and email are provided by your signed-in Supabase account.</p></div></div>
         </div>
       </ModalFrame>}
       {accountPanel === "notifications" && <ModalFrame title="Notifications" onClose={() => setAccountPanel(null)} width="max-w-[460px]">

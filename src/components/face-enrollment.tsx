@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, CheckCircle2, LoaderCircle, RotateCcw, ScanFace, ShieldCheck, Video, VideoOff } from "lucide-react";
+import FaceFrameGuide from "@/components/face-frame-guide";
 
 const poses = [
   { key: "forward", label: "Looking forward", hint: "Face the camera and keep your head level." },
   { key: "left", label: "Looking left", hint: "Turn your face slightly to your left." },
   { key: "right", label: "Looking right", hint: "Turn your face slightly to your right." },
   { key: "up", label: "Looking up", hint: "Tilt your face slightly upward." },
-  { key: "down", label: "Looking down", hint: "Tilt your face slightly downward." },
+  { key: "down", label: "Looking down", hint: "Lower your chin a little; keep your eyes, nose, and mouth visible." },
 ] as const;
 
 type PoseKey = (typeof poses)[number]["key"];
@@ -18,6 +19,7 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [frames, setFrames] = useState<Record<PoseKey, Blob | null>>({ forward: null, left: null, right: null, up: null, down: null });
+  const [forwardSamples, setForwardSamples] = useState<Blob[]>([]);
   const [poseIndex, setPoseIndex] = useState(0);
   const [cameraReady, setCameraReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,14 +48,7 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
     }
   }
 
-  async function capturePose() {
-    const video = videoRef.current;
-    const pose = poses[poseIndex];
-    if (!video || !pose || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-      setError("Wait for the camera preview to become clear, then capture again.");
-      return;
-    }
-
+  function captureFrame(video: HTMLVideoElement): Promise<Blob> {
     const scale = Math.min(1, 1280 / video.videoWidth);
     const width = Math.max(1, Math.round(video.videoWidth * scale));
     const height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -61,35 +56,55 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext("2d");
-    if (!context) {
-      setError("The camera frame could not be captured.");
-      return;
-    }
+    if (!context) return Promise.reject(new Error("The camera frame could not be captured."));
     context.translate(width, 0);
     context.scale(-1, 1);
     context.drawImage(video, 0, 0, width, height);
+    return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The camera frame could not be encoded. Please try again.")), "image/jpeg", 0.9));
+  }
 
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-    if (!blob) {
-      setError("The camera frame could not be encoded. Please try again.");
+  async function capturePose() {
+    const video = videoRef.current;
+    const pose = poses[poseIndex];
+    if (!video || !pose || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) {
+      setError("Wait for the camera preview to become clear, then capture again.");
       return;
     }
 
+    setBusy(true);
     setError("");
     setSuccess("");
-    setFrames((current) => ({ ...current, [pose.key]: blob }));
-    setPoseIndex((current) => Math.min(current + 1, poses.length - 1));
+    try {
+      if (pose.key === "forward") {
+        const samples: Blob[] = [];
+        for (let index = 0; index < 3; index += 1) {
+          if (index > 0) await new Promise((resolve) => window.setTimeout(resolve, 220));
+          samples.push(await captureFrame(video));
+        }
+        setForwardSamples(samples);
+        setFrames((current) => ({ ...current, forward: samples[0] }));
+      } else {
+        const blob = await captureFrame(video);
+        setFrames((current) => ({ ...current, [pose.key]: blob }));
+      }
+      setPoseIndex((current) => Math.min(current + 1, poses.length - 1));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The camera frame could not be captured.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   function resetCapture() {
     setFrames({ forward: null, left: null, right: null, up: null, down: null });
+    setForwardSamples([]);
     setPoseIndex(0);
     setError("");
     setSuccess("");
   }
 
   async function submitEnrollment() {
-    if (!poses.every((pose) => frames[pose.key])) return;
+    if (!poses.every((pose) => frames[pose.key]) || forwardSamples.length !== 3) return;
     setBusy(true);
     setError("");
     setSuccess("");
@@ -97,6 +112,7 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
       const body = new FormData();
       body.append("poses", JSON.stringify(poses.map((pose) => pose.key)));
       poses.forEach((pose) => body.append("frames", frames[pose.key] as Blob, `${pose.key}.jpg`));
+      forwardSamples.forEach((sample, index) => body.append("forward_samples", sample, `forward-sample-${index + 1}.jpg`));
 
       const response = await fetch("/api/face/enroll", { method: "POST", body });
       const result = await response.json().catch(() => ({})) as { error?: string; detail?: string; message?: string };
@@ -109,7 +125,17 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
       streamRef.current = null;
       setCameraReady(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Face enrollment failed.");
+      const message = cause instanceof Error ? cause.message : "Face enrollment failed.";
+      const failedPose = poses.find((pose) => message.toLowerCase().includes(`the ${pose.key} frame`) || message.toLowerCase().includes(`in the ${pose.key} frame`));
+      if (failedPose) {
+        const failedIndex = poses.findIndex((pose) => pose.key === failedPose.key);
+        setFrames((current) => ({ ...current, [failedPose.key]: null }));
+        if (failedPose.key === "forward") setForwardSamples([]);
+        setPoseIndex(failedIndex);
+        setError(`${message} Capture “${failedPose.label}” again with your whole face visible.`);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -124,14 +150,17 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
         <div className="border-b border-slate-100 bg-gradient-to-r from-[#0c1b2d] to-[#163864] px-6 py-7 text-white sm:px-8">
           <p className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.17em] text-blue-200"><ScanFace size={15} /> Identity verification</p>
           <h2 className="mt-3 text-2xl font-semibold tracking-tight">Enroll your face profile</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100/75">Capture five guided angles in good light. The camera requests 720p or better; DeepFace creates a normalized embedding for each pose and saves those vectors to your account.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100/75">Capture five guided angles in good light. Three forward-facing camera samples are aligned, checked, and combined into matching templates for two face models.</p>
         </div>
 
         <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,.9fr)]">
           <div className="space-y-4">
             <div className="relative aspect-video overflow-hidden rounded-2xl bg-[#071322]">
               {cameraReady ? (
-                <video ref={videoRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
+                <>
+                  <video ref={videoRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" />
+                  <FaceFrameGuide />
+                </>
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center text-blue-100">
                   <span className="flex size-14 items-center justify-center rounded-2xl border border-blue-200/15 bg-blue-200/10"><VideoOff size={24} /></span>
@@ -157,7 +186,7 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
 
           <div className="space-y-4">
             <div className="rounded-2xl border border-slate-200 p-4 sm:p-5">
-              <div className="flex items-center justify-between"><div><p className="text-sm font-semibold text-slate-900">Pose checklist</p><p className="mt-1 text-xs text-slate-500">Keep your face centered and unobstructed.</p></div><span className="rounded-full bg-blue-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-blue-700">{completeCount}/5</span></div>
+              <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-slate-900">Pose checklist</p><p className="mt-1 text-xs text-slate-500">Keep your face centered and unobstructed.</p></div><div className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-emerald-700">Forward {forwardSamples.length}/3</span><span className="rounded-full bg-blue-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-blue-700">{completeCount}/5 poses</span></div></div>
               <ol className="mt-4 space-y-2">
                 {poses.map((pose, index) => {
                   const captured = Boolean(frames[pose.key]);
@@ -175,7 +204,7 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
             {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs leading-5 text-rose-800"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</p>}
             {success && <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-5 text-emerald-800"><CheckCircle2 size={15} className="mt-0.5 shrink-0" />{success}</p>}
             {enrolledAt && !success && <p className="rounded-xl border border-emerald-100 bg-emerald-50/70 px-3.5 py-3 text-xs leading-5 text-emerald-800">A face profile is already enrolled. Completing this flow replaces its saved embedding.</p>}
-            <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] leading-5 text-slate-500">The captured images are processed for enrollment and are not stored. Only the generated embedding vector is saved. Pose checks confirm orientation; they are not liveness or anti-spoofing checks.</p>
+            <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] leading-5 text-slate-500">Camera frames are processed in memory and are not saved as images. The service stores two face-template vectors based on three forward samples. Face sign-in asks you to blink during a short camera capture to check that the eyes move.</p>
           </div>
         </div>
       </div>

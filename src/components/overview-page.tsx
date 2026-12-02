@@ -61,7 +61,7 @@ export default function OverviewPage({ tasks, users, loading, isAdmin, faceEnrol
             <div>
               <p className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-200"><span className="size-1.5 rounded-full bg-blue-400 shadow-[0_0_12px_rgba(96,165,250,.7)]" /> DeepFaces <span className="text-white/30">/</span> Identity intelligence</p>
               <h2 className="mt-5 max-w-[620px] font-serif text-[36px] leading-[1.05] tracking-[-0.045em] text-white sm:text-[46px]">A clear view of<br className="hidden sm:block" /> every identity<span className="text-blue-400">.</span></h2>
-              <p className="mt-4 max-w-[510px] text-sm leading-6 text-[#b8c8da] sm:text-[15px]">Manage identity records and review work from one workspace. Enroll face profiles with guided head poses and keep human review visible to your team.</p>
+              <p className="mt-4 max-w-[510px] text-sm leading-6 text-[#b8c8da] sm:text-[15px]">Manage identity records and review work from one workspace. Enroll face profiles with guided head poses and track tasks in your review queue.</p>
               <div className="mt-6 flex flex-wrap gap-2.5">
                 <button type="button" onClick={onCreateUser} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-400 px-4 text-xs font-bold text-[#0c1b2d] transition hover:bg-blue-300">Add identity <ArrowUpRight size={15} /></button>
                 <button type="button" onClick={onNavigateTasks} className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.035] px-4 text-xs font-semibold text-white transition hover:border-white/30 hover:bg-white/[0.08]">Review queue <ArrowRight size={14} /></button>
@@ -119,7 +119,7 @@ export default function OverviewPage({ tasks, users, loading, isAdmin, faceEnrol
           </div>
 
           <div className="rounded-[22px] border border-blue-100 bg-blue-50/70 p-5 sm:p-6">
-            <div className="flex items-start gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm"><Sparkles size={16} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-bold text-slate-800">Face enrollment</h3><span className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-white/70 px-2 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-600"><span className="size-1.5 rounded-full bg-blue-400" /> Python · DeepFace</span></div><p className="mt-2 text-[11px] leading-5 text-slate-600">Five validated camera poses produce five normalized Facenet512 embeddings. Face matching is a separate next step.</p></div></div>
+            <div className="flex items-start gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm"><Sparkles size={16} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-bold text-slate-800">Face enrollment</h3><span className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-white/70 px-2 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-600"><span className="size-1.5 rounded-full bg-blue-400" /> Python · DeepFace</span></div><p className="mt-2 text-[11px] leading-5 text-slate-600">Five validated camera poses and three forward samples create aligned templates for Facenet512 and ArcFace.</p></div></div>
             <div className="mt-4 grid grid-cols-3 divide-x divide-blue-100 border-t border-blue-100 pt-3 text-center">
               <Capability label="Compare" /><Capability label="Search" /><Capability label="Detect" />
             </div>
@@ -150,7 +150,7 @@ function FaceEnginePanel() {
       </div>
       <div className="absolute left-4 top-4 flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-slate-300"><ScanFace size={14} className="text-blue-300" /> Model service</div>
       <div className="absolute right-4 top-4 rounded-full border border-blue-300/20 bg-blue-300/[0.08] px-2 py-1 font-mono text-[8px] uppercase tracking-[0.12em] text-blue-200">Pose enrollment</div>
-          <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between border-t border-white/10 pt-3"><div><p className="font-mono text-[8px] uppercase tracking-[0.18em] text-slate-400">Profile model</p><p className="mt-1 text-[11px] font-semibold text-slate-100">Facenet512 enrollment</p></div><span className="font-mono text-[9px] text-slate-400">POST /face/enroll</span></div>
+          <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between border-t border-white/10 pt-3"><div><p className="font-mono text-[8px] uppercase tracking-[0.18em] text-slate-400">Profile models</p><p className="mt-1 text-[11px] font-semibold text-slate-100">Facenet512 + ArcFace</p></div><span className="font-mono text-[9px] text-slate-400">POST /face/enroll</span></div>
     </div>
   );
 }

@@ -287,7 +287,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
 
             <p className="mt-3 text-sm leading-6 text-slate-400">
               {mode === "signin"
-                ? "Sign in with your password or verify your enrolled face with the webcam."
+                ? "Sign in with your email and password or verify your enrolled face with the camera."
                 : "Create your account, then enroll your face with five guided camera poses."}
             </p>
 
