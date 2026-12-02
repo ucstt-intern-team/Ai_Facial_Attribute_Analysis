@@ -102,54 +102,6 @@ select:focus-visible {
   background: #dbeafe;
 }
 
-.field-input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: #0f172a;
-  font-size: 0.875rem;
-  outline: none;
-}
-
-.field-input::placeholder {
-  color: #94a3b8;
-}
-
-.form-control {
-  display: block;
-  width: 100%;
-  min-height: 42px;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
-  background: #fff;
-  padding: 0.625rem 0.8rem;
-  color: #0f172a;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-}
-
-.form-control::placeholder {
-  color: #94a3b8;
-}
-
-.form-control:focus {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 4px rgb(239 246 255 / 95%);
-}
-
-.form-control:disabled {
-  cursor: not-allowed;
-  background: #f8fafc;
-  color: #94a3b8;
-}
-
-textarea.form-control {
-  line-height: 1.6;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

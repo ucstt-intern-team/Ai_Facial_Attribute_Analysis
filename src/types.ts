@@ -1,9 +1,13 @@
-export type AppTab = "overview" | "tasks" | "users";
+export type AppRole = "admin" | "user";
+export type AppTab = "overview" | "tasks" | "users" | "face";
 
 export type UserRow = {
   id: number;
+  auth_user_id: string | null;
   name: string;
   email: string;
+  role: AppRole;
+  face_enrolled_at: string | null;
   created_at: string | null;
 };
 

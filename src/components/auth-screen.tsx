@@ -15,7 +15,11 @@ import {
   Scan,
 } from "lucide-react";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import FaceEnrollment from "@/components/face-enrollment";
+import FaceSignIn from "@/components/face-sign-in";
 import type { ToastMessage } from "@/types";
 import {
   createClient,
@@ -23,14 +27,40 @@ import {
 } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
 
-export default function AuthScreen() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
+  const router = useRouter();
+  const mode = initialMode;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState<ToastMessage | null>(null);
+  const [loginMethod, setLoginMethod] = useState<"password" | "face">("password");
+  const [showFaceEnrollment, setShowFaceEnrollment] = useState(false);
+
+  useEffect(() => {
+    if (mode !== "signup" || !hasSupabaseConfig) return;
+    const resumeEnrollment = new URLSearchParams(window.location.search).get("face-enroll") === "1";
+    if (!resumeEnrollment) return;
+
+    const supabase = createClient();
+    let mounted = true;
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (mounted && nextSession) {
+        setMessage(null);
+        setShowFaceEnrollment(true);
+      }
+    });
+    void supabase.auth.getSession().then(({ data }) => {
+      if (mounted && data.session) setShowFaceEnrollment(true);
+    });
+
+    return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [mode]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,17 +75,19 @@ export default function AuthScreen() {
 
       if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           password,
         });
 
         if (error) throw error;
+        router.replace("/home");
       } else {
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           password,
           options: {
             data: { name: name.trim() },
+            emailRedirectTo: `${window.location.origin}/register?face-enroll=1`,
           },
         });
 
@@ -64,14 +96,10 @@ export default function AuthScreen() {
         if (!data.session) {
           setMessage({
             kind: "info",
-            message:
-              "Account created! Check your email to confirm your account.",
+            message: "Account created. Confirm your email, then the face-enrollment step will open here.",
           });
         } else {
-          setMessage({
-            kind: "success",
-            message: "Account created successfully!",
-          });
+          setShowFaceEnrollment(true);
         }
       }
     } catch (error) {
@@ -82,6 +110,21 @@ export default function AuthScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (mode === "signup" && showFaceEnrollment) {
+    return (
+      <main className="min-h-screen bg-[#f4f7fb] px-4 py-8 sm:px-7 sm:py-10">
+        <div className="mx-auto max-w-[1180px]">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm sm:px-7">
+            <div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-[#10243a] text-cyan-300"><ScanFace size={23} /></span><div><p className="text-sm font-bold text-slate-900">DeepFaces</p><p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Account setup · Face enrollment</p></div></div>
+            <span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-semibold text-blue-800">Step 2 of 2</span>
+          </div>
+          <FaceEnrollment enrolledAt={null} onEnrolled={() => router.replace("/home")} />
+          <div className="mx-auto mt-4 max-w-[1080px] text-center"><button type="button" onClick={() => router.replace("/home")} className="text-xs font-semibold text-slate-500 transition hover:text-blue-700">Continue to workspace and use email/password sign-in</button></div>
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -244,8 +287,8 @@ export default function AuthScreen() {
 
             <p className="mt-3 text-sm leading-6 text-slate-400">
               {mode === "signin"
-                ? "Sign in to continue to your DeepFaces workspace."
-                : "Create your account and access your workspace."}
+                ? "Sign in with your password or verify your enrolled face with the webcam."
+                : "Create your account, then enroll your face with five guided camera poses."}
             </p>
 
           </div>
@@ -257,7 +300,15 @@ export default function AuthScreen() {
             </div>
           )}
 
+          {mode === "signin" && <div role="tablist" aria-label="Sign-in method" className="relative mb-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/20 p-1">
+            <button type="button" role="tab" aria-selected={loginMethod === "password"} onClick={() => setLoginMethod("password")} className={`h-10 rounded-lg text-xs font-semibold transition ${loginMethod === "password" ? "bg-white/10 text-white shadow-sm" : "text-slate-400 hover:text-white"}`}>Email &amp; password</button>
+            <button type="button" role="tab" aria-selected={loginMethod === "face"} onClick={() => setLoginMethod("face")} className={`h-10 rounded-lg text-xs font-semibold transition ${loginMethod === "face" ? "bg-white/10 text-white shadow-sm" : "text-slate-400 hover:text-white"}`}>Face verification</button>
+          </div>}
+
           {/* AUTHENTICATION FORM */}
+          {mode === "signin" && loginMethod === "face" ? (
+            <FaceSignIn onAuthenticated={() => router.replace("/home")} onUsePassword={() => setLoginMethod("password")} />
+          ) : (
           <form onSubmit={handleSubmit} className="relative space-y-5">
 
             {/* NAME INPUT */}
@@ -407,9 +458,10 @@ export default function AuthScreen() {
             </button>
 
           </form>
+          )}
 
           {/* DIVIDER */}
-          <div className="my-7 flex items-center gap-4">
+          {mode === "signup" && <div className="my-7 flex items-center gap-4">
 
             <div className="h-px flex-1 bg-white/10" />
 
@@ -419,7 +471,7 @@ export default function AuthScreen() {
 
             <div className="h-px flex-1 bg-white/10" />
 
-          </div>
+          </div>}
 
           {/* SWITCH SIGN IN / SIGN UP */}
           <p className="text-center text-sm text-slate-400">
@@ -430,21 +482,12 @@ export default function AuthScreen() {
 
             {" "}
 
-            <button
-              type="button"
-              onClick={() => {
-                setMessage(null);
-                setMode(mode === "signin" ? "signup" : "signin");
-                setShowPassword(false);
-              }}
+            <Link
+              href={mode === "signin" ? "/register" : "/login"}
               className="font-semibold text-cyan-400 transition hover:text-cyan-200"
             >
-
-              {mode === "signin"
-                ? "Create account"
-                : "Sign in"}
-
-            </button>
+              {mode === "signin" ? "Create account" : "Sign in"}
+            </Link>
 
           </p>
 

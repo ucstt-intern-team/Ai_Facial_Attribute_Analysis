@@ -24,6 +24,27 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims();
+  const pathname = request.nextUrl.pathname;
+  const isPrivatePage = pathname === "/home" || pathname.startsWith("/home/");
+  const isAuthPage = pathname === "/login" || pathname === "/register";
+  const isFaceEnrollmentCallback = pathname === "/register" && request.nextUrl.searchParams.get("face-enroll") === "1";
+
+  if (!data?.claims && isPrivatePage) {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/login";
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    response.cookies.getAll().forEach((cookie) => redirectResponse.cookies.set(cookie));
+    return redirectResponse;
+  }
+
+  if (data?.claims && isAuthPage && !isFaceEnrollmentCallback) {
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/home";
+    const redirectResponse = NextResponse.redirect(redirectUrl);
+    response.cookies.getAll().forEach((cookie) => redirectResponse.cookies.set(cookie));
+    return redirectResponse;
+  }
+
   return response;
 }

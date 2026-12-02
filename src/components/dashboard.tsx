@@ -3,11 +3,13 @@
 import { Database, Plus } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppTab, TaskInput, TaskRow, ToastMessage, UserInput, UserRow } from "@/types";
+import { useRouter } from "next/navigation";
+import type { AppRole, AppTab, TaskInput, TaskRow, ToastMessage, UserInput, UserRow } from "@/types";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
 import AuthScreen from "@/components/auth-screen";
 import DashboardShell from "@/components/dashboard-shell";
+import FaceEnrollment from "@/components/face-enrollment";
 import OverviewPage from "@/components/overview-page";
 import { AuthLoadingSkeleton, WorkspaceLoadingSkeleton } from "@/components/loading-skeletons";
 import { PrimaryButton, Toast } from "@/components/ui";
@@ -29,10 +31,16 @@ type ActiveDialog =
   | { kind: "delete-user"; user: UserRow }
   | null;
 
+const userSelect = "id,auth_user_id,name,email,role,face_enrolled_at,created_at";
+const taskSelect = "id,user_id,title,description,status,created_at";
+
 export default function Dashboard() {
+  const router = useRouter();
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!hasSupabaseConfig);
+  const [role, setRole] = useState<AppRole>("user");
+  const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -46,22 +54,28 @@ export default function Dashboard() {
     setToast({ kind, message });
   }, []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (authUserId: string) => {
     const supabase = supabaseRef.current;
     if (!supabase) return;
 
     setLoadingData(true);
     setDataError("");
     const [tasksResult, usersResult] = await Promise.all([
-      supabase.from("tasks").select("id,user_id,title,description,status,created_at").order("created_at", { ascending: false }),
-      supabase.from("users").select("id,name,email,created_at").order("created_at", { ascending: false }),
+      supabase.from("tasks").select(taskSelect).order("created_at", { ascending: false }),
+      supabase.from("users").select(userSelect).order("created_at", { ascending: false }),
     ]);
 
     if (tasksResult.error || usersResult.error) {
       setDataError(tasksResult.error?.message || usersResult.error?.message || "Could not load workspace data.");
     }
-    setTasks(tasksResult.data ?? []);
-    setUsers(usersResult.data ?? []);
+    const nextTasks = (tasksResult.data ?? []) as TaskRow[];
+    const nextUsers = (usersResult.data ?? []) as UserRow[];
+    const profile = nextUsers.find((user) => user.auth_user_id === authUserId);
+    setTasks(nextTasks);
+    setUsers(nextUsers);
+    setRole(profile?.role ?? "user");
+    setFaceEnrolledAt(profile?.face_enrolled_at ?? null);
+    if (!profile?.face_enrolled_at) setActiveTab("face");
     setLoadingData(false);
   }, []);
 
@@ -76,16 +90,21 @@ export default function Dashboard() {
       if (error) notify("error", error.message);
       setSession(data.session);
       setAuthReady(true);
-      if (data.session) void loadData();
+      if (data.session) void loadData(data.session.user.id);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      if (event === "SIGNED_IN") setLoadingData(true);
       setSession(nextSession);
-      if (event === "SIGNED_IN") window.setTimeout(() => { if (mounted) void loadData(); }, 0);
+      if (event === "SIGNED_IN" && nextSession) {
+        setLoadingData(true);
+        window.setTimeout(() => { if (mounted) void loadData(nextSession.user.id); }, 0);
+      }
       if (event === "SIGNED_OUT") {
         setTasks([]);
         setUsers([]);
+        setRole("user");
+        setFaceEnrolledAt(null);
+        setActiveTab("overview");
         setDataError("");
       }
     });
@@ -112,9 +131,9 @@ export default function Dashboard() {
 
     setBusy(true);
     try {
-      const { data, error } = await supabase.from("tasks").insert(input).select("id,user_id,title,description,status,created_at").single();
+      const { data, error } = await supabase.from("tasks").insert(input).select(taskSelect).single();
       if (error) throw error;
-      setTasks((current) => [data, ...current]);
+      setTasks((current) => [data as TaskRow, ...current]);
       setDialog(null);
       notify("success", "Task created.");
     } catch (error) {
@@ -134,9 +153,9 @@ export default function Dashboard() {
 
     setBusy(true);
     try {
-      const { data, error } = await supabase.from("tasks").update(input).eq("id", task.id).select("id,user_id,title,description,status,created_at").single();
+      const { data, error } = await supabase.from("tasks").update(input).eq("id", task.id).select(taskSelect).single();
       if (error) throw error;
-      setTasks((current) => current.map((row) => row.id === data.id ? data : row));
+      setTasks((current) => current.map((row) => row.id === data.id ? data as TaskRow : row));
       setDialog(null);
       notify("success", "Task updated.");
     } catch (error) {
@@ -165,7 +184,7 @@ export default function Dashboard() {
 
   async function createUser(input: UserInput) {
     const supabase = supabaseRef.current;
-    if (!supabase) return;
+    if (!supabase || role !== "admin") return;
     if (!input.name || input.name.length > 100 || !input.email || input.email.length > 150) {
       notify("error", "Enter a name and a valid email address.");
       return;
@@ -173,11 +192,12 @@ export default function Dashboard() {
 
     setBusy(true);
     try {
-      const { data, error } = await supabase.from("users").insert(input).select("id,name,email,created_at").single();
+      const { data, error } = await supabase.from("users").insert({ name: input.name, email: input.email })
+        .select(userSelect).single();
       if (error) throw error;
-      setUsers((current) => [data, ...current]);
+      setUsers((current) => [data as UserRow, ...current]);
       setDialog(null);
-      notify("success", "User added.");
+      notify("success", "Directory identity added.");
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
@@ -187,19 +207,20 @@ export default function Dashboard() {
 
   async function updateUser(user: UserRow, input: UserInput) {
     const supabase = supabaseRef.current;
-    if (!supabase) return;
-    if (!input.name || input.name.length > 100 || !input.email || input.email.length > 150) {
-      notify("error", "Enter a name and a valid email address.");
+    if (!supabase || role !== "admin") return;
+    if (!input.name || input.name.length > 100) {
+      notify("error", "Enter a valid name.");
       return;
     }
 
     setBusy(true);
     try {
-      const { data, error } = await supabase.from("users").update(input).eq("id", user.id).select("id,name,email,created_at").single();
+      const { data, error } = await supabase.from("users").update({ name: input.name }).eq("id", user.id)
+        .select(userSelect).single();
       if (error) throw error;
-      setUsers((current) => current.map((row) => row.id === data.id ? data : row));
+      setUsers((current) => current.map((row) => row.id === data.id ? data as UserRow : row));
       setDialog(null);
-      notify("success", "User updated.");
+      notify("success", "Identity updated.");
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
@@ -209,17 +230,45 @@ export default function Dashboard() {
 
   async function deleteUser(user: UserRow) {
     const supabase = supabaseRef.current;
-    if (!supabase) return;
+    if (!supabase || role !== "admin") return;
     setBusy(true);
     try {
-      const { error } = await supabase.from("users").delete().eq("id", user.id);
-      if (error) throw error;
+      if (user.auth_user_id) {
+        const response = await fetch(`/api/admin/users/${user.auth_user_id}`, { method: "DELETE" });
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        if (!response.ok) throw new Error(result.error || "Could not delete the account.");
+      } else {
+        const { error } = await supabase.from("users").delete().eq("id", user.id);
+        if (error) throw error;
+      }
       setUsers((current) => current.filter((row) => row.id !== user.id));
       setTasks((current) => current.filter((row) => row.user_id !== user.id));
       setDialog(null);
-      notify("success", "User and their tasks deleted.");
+      notify("success", user.auth_user_id ? "Account, face profile, and assigned tasks deleted." : "Directory identity and assigned tasks deleted.");
     } catch (error) {
       notify("error", getErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setUserRole(user: UserRow, newRole: AppRole) {
+    const supabase = supabaseRef.current;
+    if (!supabase || role !== "admin" || !user.auth_user_id || user.role === newRole) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc("set_user_role", { target_user_id: user.auth_user_id, new_role: newRole });
+      if (error) throw error;
+      setUsers((current) => current.map((row) => row.id === user.id ? { ...row, role: newRole } : row));
+      notify("success", `${user.name} is now ${newRole === "admin" ? "an admin" : "a user"}.`);
+      if (user.auth_user_id === session?.user.id) {
+        setRole(newRole);
+        if (newRole !== "admin" && activeTab === "users") setActiveTab("overview");
+        void loadData(session.user.id);
+      }
+    } catch (error) {
+      notify("error", getErrorMessage(error));
+      if (session) void loadData(session.user.id);
     } finally {
       setBusy(false);
     }
@@ -230,55 +279,59 @@ export default function Dashboard() {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
     if (error) notify("error", error.message);
+    else router.replace("/login");
   }
 
   function navigate(tab: AppTab) {
+    if (tab === "users" && role !== "admin") return;
     setActiveTab(tab);
   }
-
-  if (!authReady) {
-    return <AuthLoadingSkeleton />;
-  }
-
-  if (!session) return <AuthScreen />;
-
-  const displayName = session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
-  const title = activeTab === "tasks" ? "Review queue" : "Identity registry";
-  const description = activeTab === "tasks" ? "Track identity checks, follow-ups, and manual review work." : "Manage the people and identity records in this workspace.";
 
   function openTask(task: TaskRow) {
     setActiveTab("tasks");
     setDialog({ kind: "update-task", task });
   }
 
+  if (!authReady) return <AuthLoadingSkeleton />;
+  if (!session) return <AuthScreen initialMode="signin" />;
+
+  const currentProfile = users.find((user) => user.auth_user_id === session.user.id);
+  const displayName = currentProfile?.name || session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
+  const title = activeTab === "tasks" ? (role === "admin" ? "Review queue" : "My tasks") : activeTab === "users" ? "Identity registry" : activeTab === "face" ? "Face enrollment" : "";
+  const description = activeTab === "tasks" ? (role === "admin" ? "Track identity checks, follow-ups, and manual review work." : "View and update the tasks assigned to your account.") : activeTab === "users" ? "Manage identities and their access roles." : activeTab === "face" ? "Set up or replace the face profile linked to your account." : "";
+
   return (
-    <DashboardShell activeTab={activeTab} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} pendingReviewCount={tasks.filter((task) => (task.status || "pending") === "pending").length} onNavigate={navigate} onSignOut={signOut} onCreateTask={() => setDialog({ kind: "create-task" })}>
+    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} pendingReviewCount={tasks.filter((task) => (task.status || "pending") === "pending").length} onNavigate={navigate} onSignOut={signOut} onCreateTask={() => setDialog({ kind: "create-task" })}>
       <main className="mx-auto max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8">
         {activeTab !== "overview" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-          <div><p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-700">Workspace / Operations</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>
+          <div><p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-700">Workspace / {role === "admin" ? "Administration" : "Personal"}</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>
           <div className="flex items-center gap-2">
-            {activeTab === "tasks" && <PrimaryButton onClick={() => setDialog({ kind: "create-task" })}><Plus size={16} /> New review item</PrimaryButton>}
-            {activeTab === "users" && <PrimaryButton onClick={() => setDialog({ kind: "create-user" })}><Plus size={16} /> Add identity</PrimaryButton>}
+            {activeTab === "tasks" && <PrimaryButton onClick={() => setDialog({ kind: "create-task" })}><Plus size={16} /> New task</PrimaryButton>}
+            {activeTab === "users" && role === "admin" && <PrimaryButton onClick={() => setDialog({ kind: "create-user" })}><Plus size={16} /> Add identity</PrimaryButton>}
           </div>
         </div>}
 
-        {dataError && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><div className="flex items-center gap-2"><Database size={17} /><span>{dataError}</span></div><button type="button" onClick={() => void loadData()} className="font-semibold underline underline-offset-2">Retry</button></div>}
+        {dataError && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><div className="flex items-center gap-2"><Database size={17} /><span>{dataError}</span></div><button type="button" onClick={() => void loadData(session.user.id)} className="font-semibold underline underline-offset-2">Retry</button></div>}
 
         {loadingData && !tasks.length && !users.length ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
           <>
-            {activeTab === "overview" && <OverviewPage tasks={tasks} users={users} loading={loadingData} onCreateTask={() => setDialog({ kind: "create-task" })} onCreateUser={() => setDialog({ kind: "create-user" })} onOpenTask={openTask} onNavigateTasks={() => navigate("tasks")} onNavigateUsers={() => navigate("users")} />}
+            {activeTab === "overview" && <OverviewPage tasks={tasks} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateTask={() => setDialog({ kind: "create-task" })} onCreateUser={() => setDialog({ kind: "create-user" })} onOpenTask={openTask} onNavigateTasks={() => navigate("tasks")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
             {activeTab === "tasks" && <TaskList tasks={tasks} users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-task" })} onUpdate={(task) => setDialog({ kind: "update-task", task })} onDelete={(task) => setDialog({ kind: "delete-task", task })} />}
-            {activeTab === "users" && <UserList users={users} tasks={tasks} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} />}
+            {activeTab === "users" && role === "admin" && <UserList users={users} tasks={tasks} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} onSetRole={(user, nextRole) => void setUserRole(user, nextRole)} />}
+            {activeTab === "face" && <FaceEnrollment enrolledAt={faceEnrolledAt} onEnrolled={(createdAt) => {
+              setFaceEnrolledAt(createdAt);
+              setUsers((current) => current.map((user) => user.auth_user_id === session.user.id ? { ...user, face_enrolled_at: createdAt } : user));
+            }} />}
           </>
         )}
       </main>
 
-      {dialog?.kind === "create-task" && <CreateTaskDialog users={users} busy={busy} onClose={() => setDialog(null)} onCreate={createTask} onAddUser={() => setDialog({ kind: "create-user" })} />}
-      {dialog?.kind === "update-task" && <UpdateTaskDialog task={dialog.task} users={users} busy={busy} onClose={() => setDialog(null)} onUpdate={(input) => updateTask(dialog.task, input)} onAddUser={() => setDialog({ kind: "create-user" })} />}
+      {dialog?.kind === "create-task" && <CreateTaskDialog users={users} busy={busy} onClose={() => setDialog(null)} onCreate={createTask} onAddUser={() => role === "admin" && setDialog({ kind: "create-user" })} />}
+      {dialog?.kind === "update-task" && <UpdateTaskDialog task={dialog.task} users={users} busy={busy} onClose={() => setDialog(null)} onUpdate={(input) => updateTask(dialog.task, input)} onAddUser={() => role === "admin" && setDialog({ kind: "create-user" })} />}
       {dialog?.kind === "delete-task" && <DeleteTaskDialog task={dialog.task} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void deleteTask(dialog.task)} />}
-      {dialog?.kind === "create-user" && <CreateUserDialog busy={busy} onClose={() => setDialog(null)} onCreate={createUser} />}
-      {dialog?.kind === "update-user" && <UpdateUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onUpdate={(input) => updateUser(dialog.user, input)} />}
-      {dialog?.kind === "delete-user" && <DeleteUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void deleteUser(dialog.user)} />}
+      {dialog?.kind === "create-user" && role === "admin" && <CreateUserDialog busy={busy} onClose={() => setDialog(null)} onCreate={createUser} />}
+      {dialog?.kind === "update-user" && role === "admin" && <UpdateUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onUpdate={(input) => updateUser(dialog.user, input)} />}
+      {dialog?.kind === "delete-user" && role === "admin" && <DeleteUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void deleteUser(dialog.user)} />}
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
     </DashboardShell>
   );
