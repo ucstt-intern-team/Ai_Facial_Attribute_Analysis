@@ -1,4 +1,4 @@
-import type { TaskRow, UserRow } from "@/types";
+import type { UserRow } from "@/types";
 
 export function getErrorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
@@ -15,11 +15,6 @@ export function formatDate(value: string | null) {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
-export function prettyStatus(value: string | null) {
-  const safeValue = value || "pending";
-  return safeValue.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
 export function getInitials(name: string) {
   return name
     .trim()
@@ -31,8 +26,4 @@ export function getInitials(name: string) {
 
 export function getUserById(users: UserRow[]) {
   return new Map(users.map((user) => [user.id, user]));
-}
-
-export function countUserTasks(tasks: TaskRow[], userId: number) {
-  return tasks.filter((task) => task.user_id === userId).length;
 }

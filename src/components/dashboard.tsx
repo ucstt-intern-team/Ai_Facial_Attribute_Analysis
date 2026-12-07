@@ -4,7 +4,7 @@ import { Database, Plus } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { AppRole, AppTab, TaskInput, TaskRow, ToastMessage, UserInput, UserRow } from "@/types";
+import type { AppRole, AppTab, NotificationCategory, NotificationRow, ToastMessage, UserInput, UserRow } from "@/types";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
 import AuthScreen from "@/components/auth-screen";
@@ -13,10 +13,7 @@ import FaceEnrollment from "@/components/face-enrollment";
 import OverviewPage from "@/components/overview-page";
 import { AuthLoadingSkeleton, WorkspaceLoadingSkeleton } from "@/components/loading-skeletons";
 import { PrimaryButton, Toast } from "@/components/ui";
-import CreateTaskDialog from "@/components/tasks/create-task";
-import DeleteTaskDialog from "@/components/tasks/delete-task";
-import TaskList from "@/components/tasks/task-list";
-import UpdateTaskDialog from "@/components/tasks/update-task";
+import NotificationCenter from "@/components/notifications/notification-center";
 import CreateUserDialog from "@/components/users/create-user";
 import DeleteUserDialog from "@/components/users/delete-user";
 import UpdateUserDialog from "@/components/users/update-user";
@@ -24,16 +21,13 @@ import UserList from "@/components/users/user-list";
 import { workspaceTabFromPath, workspaceTabPaths } from "@/lib/workspace-routes";
 
 type ActiveDialog =
-  | { kind: "create-task" }
-  | { kind: "update-task"; task: TaskRow }
-  | { kind: "delete-task"; task: TaskRow }
   | { kind: "create-user" }
   | { kind: "update-user"; user: UserRow }
   | { kind: "delete-user"; user: UserRow }
   | null;
 
 const userSelect = "id,auth_user_id,name,email,role,face_enrolled_at,created_at";
-const taskSelect = "id,user_id,title,description,status,created_at";
+const notificationSelect = "id,user_id,category,event_type,title,message,href,read_at,created_at";
 
 export default function Dashboard() {
   const router = useRouter();
@@ -46,11 +40,12 @@ export default function Dashboard() {
   const [authReady, setAuthReady] = useState(!hasSupabaseConfig);
   const [role, setRole] = useState<AppRole>("user");
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
-  const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -58,25 +53,57 @@ export default function Dashboard() {
     setToast({ kind, message });
   }, []);
 
+  const writeNotification = useCallback(async (
+    userId: string,
+    category: NotificationCategory,
+    eventType: string,
+    title: string,
+    message: string,
+    href: string | null = null,
+  ) => {
+    const supabase = supabaseRef.current;
+    if (!supabase) return null;
+    try {
+      const { data, error } = await supabase.from("notifications").insert({
+        user_id: userId,
+        category,
+        event_type: eventType,
+        title,
+        message,
+        href,
+      }).select(notificationSelect).single();
+      if (error) {
+        notify("error", `Could not save notification: ${error.message}`);
+        return null;
+      }
+      const created = data as NotificationRow;
+      setNotifications((current) => [created, ...current]);
+      return created;
+    } catch (error) {
+      notify("error", `Could not save notification: ${getErrorMessage(error)}`);
+      return null;
+    }
+  }, [notify]);
+
   const loadData = useCallback(async (authUserId: string) => {
     const supabase = supabaseRef.current;
     if (!supabase) return;
 
     setLoadingData(true);
     setDataError("");
-    const [tasksResult, usersResult] = await Promise.all([
-      supabase.from("tasks").select(taskSelect).order("created_at", { ascending: false }),
+    const [usersResult, notificationResult] = await Promise.all([
       supabase.from("users").select(userSelect).order("created_at", { ascending: false }),
+      supabase.from("notifications").select(notificationSelect).order("created_at", { ascending: false }).limit(100),
     ]);
 
-    if (tasksResult.error || usersResult.error) {
-      setDataError(tasksResult.error?.message || usersResult.error?.message || "Could not load workspace data.");
+    if (usersResult.error || notificationResult.error) {
+      setDataError(usersResult.error?.message || notificationResult.error?.message || "Could not load workspace data.");
     }
-    const nextTasks = (tasksResult.data ?? []) as TaskRow[];
     const nextUsers = (usersResult.data ?? []) as UserRow[];
+    const nextNotifications = (notificationResult.data ?? []) as NotificationRow[];
     const profile = nextUsers.find((user) => user.auth_user_id === authUserId);
-    setTasks(nextTasks);
     setUsers(nextUsers);
+    setNotifications(nextNotifications);
     const nextRole = profile?.role ?? "user";
     setRole(nextRole);
     setFaceEnrolledAt(profile?.face_enrolled_at ?? null);
@@ -110,7 +137,7 @@ export default function Dashboard() {
         window.setTimeout(() => { if (mounted) void loadData(nextSession.user.id); }, 0);
       }
       if (event === "SIGNED_OUT") {
-        setTasks([]);
+        setNotifications([]);
         setUsers([]);
         setRole("user");
         setFaceEnrolledAt(null);
@@ -122,83 +149,13 @@ export default function Dashboard() {
       mounted = false;
       authListener.subscription.unsubscribe();
     };
-  }, [loadData, notify]);
-
-  useEffect(() => {
-    if (pathname !== "/tasks" || !tasks.length) return;
-    const pendingTaskId = window.sessionStorage.getItem("deepfaces.openTaskId");
-    if (!pendingTaskId) return;
-    const task = tasks.find((row) => String(row.id) === pendingTaskId);
-    window.sessionStorage.removeItem("deepfaces.openTaskId");
-    if (task) setDialog({ kind: "update-task", task });
-  }, [pathname, tasks]);
+  }, [loadData, notify, writeNotification]);
 
   useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(null), 4200);
     return () => window.clearTimeout(timeout);
   }, [toast]);
-
-  async function createTask(input: TaskInput) {
-    const supabase = supabaseRef.current;
-    if (!supabase) return;
-    if (!input.title || input.title.length > 200 || !Number.isInteger(input.user_id)) {
-      notify("error", "Enter a task title and choose a user.");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const { data, error } = await supabase.from("tasks").insert(input).select(taskSelect).single();
-      if (error) throw error;
-      setTasks((current) => [data as TaskRow, ...current]);
-      setDialog(null);
-      notify("success", "Task created.");
-    } catch (error) {
-      notify("error", getErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updateTask(task: TaskRow, input: TaskInput) {
-    const supabase = supabaseRef.current;
-    if (!supabase) return;
-    if (!input.title || input.title.length > 200 || !Number.isInteger(input.user_id)) {
-      notify("error", "Enter a task title and choose a user.");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const { data, error } = await supabase.from("tasks").update(input).eq("id", task.id).select(taskSelect).single();
-      if (error) throw error;
-      setTasks((current) => current.map((row) => row.id === data.id ? data as TaskRow : row));
-      setDialog(null);
-      notify("success", "Task updated.");
-    } catch (error) {
-      notify("error", getErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function deleteTask(task: TaskRow) {
-    const supabase = supabaseRef.current;
-    if (!supabase) return;
-    setBusy(true);
-    try {
-      const { error } = await supabase.from("tasks").delete().eq("id", task.id);
-      if (error) throw error;
-      setTasks((current) => current.filter((row) => row.id !== task.id));
-      setDialog(null);
-      notify("success", "Task deleted.");
-    } catch (error) {
-      notify("error", getErrorMessage(error));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function createUser(input: UserInput) {
     const supabase = supabaseRef.current;
@@ -216,6 +173,7 @@ export default function Dashboard() {
       setUsers((current) => [data as UserRow, ...current]);
       setDialog(null);
       notify("success", "Directory identity added.");
+      if (session) void writeNotification(session.user.id, "workspace", "identity_created", "Identity added", `${input.name} was added to the identity registry.`, "/identityregistry");
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
@@ -239,6 +197,7 @@ export default function Dashboard() {
       setUsers((current) => current.map((row) => row.id === data.id ? data as UserRow : row));
       setDialog(null);
       notify("success", "Identity updated.");
+      if (session) void writeNotification(session.user.id, "workspace", "identity_updated", "Identity updated", `${data.name} was updated in the identity registry.`, "/identityregistry");
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
@@ -260,9 +219,9 @@ export default function Dashboard() {
         if (error) throw error;
       }
       setUsers((current) => current.filter((row) => row.id !== user.id));
-      setTasks((current) => current.filter((row) => row.user_id !== user.id));
       setDialog(null);
-      notify("success", user.auth_user_id ? "Account, face profile, and assigned tasks deleted." : "Directory identity and assigned tasks deleted.");
+      notify("success", user.auth_user_id ? "Account, face profile, and linked identity data deleted." : "Directory identity deleted.");
+      if (session) void writeNotification(session.user.id, "workspace", "identity_deleted", "Identity removed", `${user.name} was removed from the identity registry.`, "/identityregistry");
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
@@ -279,6 +238,7 @@ export default function Dashboard() {
       if (error) throw error;
       setUsers((current) => current.map((row) => row.id === user.id ? { ...row, role: newRole } : row));
       notify("success", `${user.name} is now ${newRole === "admin" ? "an admin" : "a user"}.`);
+      if (session) void writeNotification(session.user.id, "workspace", "access_role_changed", "Access role changed", `${user.name}'s role was changed to ${newRole}.`, "/identityregistry");
       if (user.auth_user_id === session?.user.id) {
         setRole(newRole);
         if (newRole !== "admin" && activeTab === "users") router.replace("/home");
@@ -295,9 +255,71 @@ export default function Dashboard() {
   async function signOut() {
     const supabase = supabaseRef.current;
     if (!supabase) return;
+    if (session) await writeNotification(session.user.id, "security", "sign_out", "Signed out", "Your DeepFaces session was signed out.", "/login");
     const { error } = await supabase.auth.signOut();
     if (error) notify("error", error.message);
     else router.replace("/login");
+  }
+
+  async function saveProfile(name: string, avatar: File | null): Promise<boolean> {
+    const supabase = supabaseRef.current;
+    if (!supabase || !session) return false;
+    const normalizedName = name.trim();
+    if (!normalizedName || normalizedName.length > 100) {
+      notify("error", "Enter a display name with no more than 100 characters.");
+      return false;
+    }
+    if (avatar && (avatar.type !== "image/jpeg" || avatar.size > 5 * 1024 * 1024)) {
+      notify("error", "The cropped profile photo must be a JPEG smaller than 5 MB.");
+      return false;
+    }
+
+    setProfileBusy(true);
+    try {
+      let nextAvatarUrl: string | null = null;
+      if (avatar) {
+        const filePath = `${session.user.id}/avatar`;
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from("avatars")
+          .upload(filePath, avatar, {
+            cacheControl: "3600",
+            contentType: avatar.type,
+            upsert: true,
+          });
+        if (uploadError) throw uploadError;
+        const { data: publicData } = supabase.storage.from("avatars").getPublicUrl(uploadData.path);
+        nextAvatarUrl = `${publicData.publicUrl}?v=${Date.now()}`;
+      }
+
+      const { data: updatedProfile, error: profileError } = await supabase
+        .from("users")
+        .update({ name: normalizedName })
+        .eq("auth_user_id", session.user.id)
+        .select(userSelect)
+        .single();
+      if (profileError) throw profileError;
+
+      const updatedMetadata: Record<string, string> = { name: normalizedName };
+      if (nextAvatarUrl) updatedMetadata.avatar_url = nextAvatarUrl;
+      const { data: authData, error: authError } = await supabase.auth.updateUser({ data: updatedMetadata });
+      if (authError) throw authError;
+
+      setUsers((current) => current.map((user) => user.auth_user_id === session.user.id ? updatedProfile as UserRow : user));
+      if (authData.user) {
+        setSession((current) => current ? { ...current, user: authData.user } : current);
+      }
+      notify("success", avatar ? "Profile changes and cropped picture saved." : "Profile changes saved.");
+      void writeNotification(session.user.id, "security", "profile_updated", "Profile updated", "Your username or profile picture was changed.", "/setting");
+      return true;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      notify("error", message.toLowerCase().includes("bucket not found")
+        ? 'The "avatars" storage bucket is missing. Create it in Supabase Storage, then try again.'
+        : message);
+      return false;
+    } finally {
+      setProfileBusy(false);
+    }
   }
 
   function navigate(tab: AppTab) {
@@ -307,13 +329,44 @@ export default function Dashboard() {
     router.push(nextPath);
   }
 
-  function openTask(task: TaskRow) {
-    if (pathname === "/tasks") {
-      setDialog({ kind: "update-task", task });
+  async function markNotificationRead(notificationId: string) {
+    const supabase = supabaseRef.current;
+    if (!supabase) return;
+    const readAt = new Date().toISOString();
+    const { error } = await supabase.from("notifications").update({ read_at: readAt }).eq("id", notificationId);
+    if (error) {
+      notify("error", getErrorMessage(error));
       return;
     }
-    window.sessionStorage.setItem("deepfaces.openTaskId", String(task.id));
-    router.push(workspaceTabPaths.tasks);
+    setNotifications((current) => current.map((row) => row.id === notificationId ? { ...row, read_at: readAt } : row));
+  }
+
+  async function markAllNotificationsRead() {
+    const supabase = supabaseRef.current;
+    if (!supabase) return;
+    const readAt = new Date().toISOString();
+    const { error } = await supabase.from("notifications").update({ read_at: readAt }).is("read_at", null);
+    if (error) {
+      notify("error", getErrorMessage(error));
+      return;
+    }
+    setNotifications((current) => current.map((row) => row.read_at ? row : { ...row, read_at: readAt }));
+  }
+
+  async function deleteNotification(notificationId: string) {
+    const supabase = supabaseRef.current;
+    if (!supabase) return;
+    const { error } = await supabase.from("notifications").delete().eq("id", notificationId);
+    if (error) {
+      notify("error", getErrorMessage(error));
+      return;
+    }
+    setNotifications((current) => current.filter((row) => row.id !== notificationId));
+  }
+
+  async function openNotification(notification: NotificationRow) {
+    if (!notification.read_at) await markNotificationRead(notification.id);
+    router.push(notification.href || workspaceTabPaths.notifications);
   }
 
   if (!authReady) return <AuthLoadingSkeleton />;
@@ -323,8 +376,8 @@ export default function Dashboard() {
   const displayName = currentProfile?.name || session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
   const title = activeTab === "overview"
     ? (role === "admin" ? "Command center" : "My workspace")
-    : activeTab === "tasks"
-      ? (role === "admin" ? "Review queue" : "My tasks")
+    : activeTab === "notifications"
+      ? "Notifications"
       : activeTab === "users"
         ? "Identity registry"
         : activeTab === "face"
@@ -332,8 +385,8 @@ export default function Dashboard() {
           : activeTab === "search"
             ? "Recognition"
             : "Settings";
-  const description = activeTab === "tasks"
-    ? (role === "admin" ? "Track identity checks, follow-ups, and manual review work." : "View and update the tasks assigned to your account.")
+  const description = activeTab === "notifications"
+    ? "Review security alerts and workspace activity for your account."
     : activeTab === "users"
       ? "Manage identities and their access roles."
       : activeTab === "face"
@@ -341,34 +394,32 @@ export default function Dashboard() {
         : "";
 
   return (
-    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} pendingReviewCount={tasks.filter((task) => (task.status || "pending") === "pending").length} onNavigate={navigate} onSignOut={signOut}>
+    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} avatarUrl={typeof session.user.user_metadata?.avatar_url === "string" ? session.user.user_metadata.avatar_url : null} profileBusy={profileBusy} unreadNotificationCount={notifications.filter((notification) => !notification.read_at).length} notifications={notifications} loadingNotifications={loadingData} onNavigate={navigate} onSaveProfile={saveProfile} onSignOut={signOut}>
       <main className="mx-auto max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8">
         {activeTab !== "overview" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div><p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-700">Workspace / {role === "admin" ? "Administration" : "Personal"}</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>
           <div className="flex items-center gap-2">
-            {activeTab === "tasks" && <PrimaryButton onClick={() => setDialog({ kind: "create-task" })}><Plus size={16} /> New task</PrimaryButton>}
             {activeTab === "users" && role === "admin" && <PrimaryButton onClick={() => setDialog({ kind: "create-user" })}><Plus size={16} /> Add identity</PrimaryButton>}
           </div>
         </div>}
 
         {dataError && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><div className="flex items-center gap-2"><Database size={17} /><span>{dataError}</span></div><button type="button" onClick={() => void loadData(session.user.id)} className="font-semibold underline underline-offset-2">Retry</button></div>}
 
-        {loadingData && !tasks.length && !users.length ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
+        {loadingData && !users.length && activeTab !== "notifications" ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
           <>
-            {activeTab === "overview" && <OverviewPage tasks={tasks} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateTask={() => setDialog({ kind: "create-task" })} onCreateUser={() => setDialog({ kind: "create-user" })} onOpenTask={openTask} onNavigateTasks={() => navigate("tasks")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
-            {activeTab === "tasks" && <TaskList tasks={tasks} users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-task" })} onUpdate={(task) => setDialog({ kind: "update-task", task })} onDelete={(task) => setDialog({ kind: "delete-task", task })} />}
-            {activeTab === "users" && role === "admin" && <UserList users={users} tasks={tasks} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} onSetRole={(user, nextRole) => void setUserRole(user, nextRole)} />}
+            {activeTab === "overview" && <OverviewPage notifications={notifications} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateUser={() => setDialog({ kind: "create-user" })} onNavigateNotifications={() => navigate("notifications")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
+            {activeTab === "notifications" && <NotificationCenter notifications={notifications} loading={loadingData} onMarkRead={(id) => void markNotificationRead(id)} onMarkAllRead={() => void markAllNotificationsRead()} onDelete={(id) => void deleteNotification(id)} onOpen={(notification) => void openNotification(notification)} />}
+            {activeTab === "users" && role === "admin" && <UserList users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} onSetRole={(user, nextRole) => void setUserRole(user, nextRole)} />}
             {activeTab === "face" && <FaceEnrollment enrolledAt={faceEnrolledAt} onEnrolled={(createdAt) => {
+              const wasEnrolled = Boolean(faceEnrolledAt);
               setFaceEnrolledAt(createdAt);
               setUsers((current) => current.map((user) => user.auth_user_id === session.user.id ? { ...user, face_enrolled_at: createdAt } : user));
+              void writeNotification(session.user.id, "security", wasEnrolled ? "face_profile_replaced" : "face_profile_enrolled", wasEnrolled ? "Face profile replaced" : "Face profile enrolled", wasEnrolled ? "Your saved face profile was replaced." : "A face profile was enrolled on your account.", "/faceenrollment");
             }} />}
           </>
         )}
       </main>
 
-      {dialog?.kind === "create-task" && <CreateTaskDialog users={users} busy={busy} onClose={() => setDialog(null)} onCreate={createTask} onAddUser={() => role === "admin" && setDialog({ kind: "create-user" })} />}
-      {dialog?.kind === "update-task" && <UpdateTaskDialog task={dialog.task} users={users} busy={busy} onClose={() => setDialog(null)} onUpdate={(input) => updateTask(dialog.task, input)} onAddUser={() => role === "admin" && setDialog({ kind: "create-user" })} />}
-      {dialog?.kind === "delete-task" && <DeleteTaskDialog task={dialog.task} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void deleteTask(dialog.task)} />}
       {dialog?.kind === "create-user" && role === "admin" && <CreateUserDialog busy={busy} onClose={() => setDialog(null)} onCreate={createUser} />}
       {dialog?.kind === "update-user" && role === "admin" && <UpdateUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onUpdate={(input) => updateUser(dialog.user, input)} />}
       {dialog?.kind === "delete-user" && role === "admin" && <DeleteUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void deleteUser(dialog.user)} />}

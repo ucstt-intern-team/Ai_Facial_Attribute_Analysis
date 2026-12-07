@@ -2,7 +2,7 @@ import type { AppTab } from "@/types";
 
 export const workspaceTabPaths: Record<AppTab, string> = {
   overview: "/home",
-  tasks: "/tasks",
+  notifications: "/notifications",
   users: "/identityregistry",
   search: "/recognition",
   face: "/faceenrollment",

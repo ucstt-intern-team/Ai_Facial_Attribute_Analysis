@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "DeepFaces · Workspace",
-  description: "A simple workspace for managing users and tasks.",
+  description: "A face identity and notification workspace.",
 };
 
 export default function RootLayout({

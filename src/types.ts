@@ -1,5 +1,19 @@
 export type AppRole = "admin" | "user";
-export type AppTab = "overview" | "tasks" | "users" | "face" |"setting" | "search";
+export type AppTab = "overview" | "notifications" | "users" | "face" | "setting" | "search";
+
+export type NotificationCategory = "security" | "workspace";
+
+export type NotificationRow = {
+  id: string;
+  user_id: string;
+  category: NotificationCategory;
+  event_type: string;
+  title: string;
+  message: string;
+  href: string | null;
+  read_at: string | null;
+  created_at: string;
+};
 
 export type UserRow = {
   id: number;
@@ -9,26 +23,6 @@ export type UserRow = {
   role: AppRole;
   face_enrolled_at: string | null;
   created_at: string | null;
-};
-
-export type TaskRow = {
-  id: number;
-  user_id: number;
-  title: string;
-  description: string | null;
-  status: string | null;
-  created_at: string | null;
-};
-
-export type TaskStatus = "pending" | "in_progress" | "completed";
-
-export type TaskFilter = "all" | TaskStatus;
-
-export type TaskInput = {
-  title: string;
-  description: string | null;
-  status: TaskStatus;
-  user_id: number;
 };
 
 export type UserInput = {

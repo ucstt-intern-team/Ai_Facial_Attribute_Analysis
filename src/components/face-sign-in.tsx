@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, Camera, CheckCircle2, LoaderCircle, Mail, RotateCcw, ScanFace, VideoOff } from "lucide-react";
 import FaceFrameGuide from "@/components/face-frame-guide";
 import { createClient } from "@/lib/supabase/client";
+import { EMAIL_HTML_PATTERN, EMAIL_PATTERN } from "@/lib/auth-validation";
 
 const FRAME_CAPTURE_COUNT = 24;
 
@@ -16,12 +17,16 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [email, setEmail] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [challengeId, setChallengeId] = useState("");
   const [captureProgress, setCaptureProgress] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const emailError = emailTouched && !EMAIL_PATTERN.test(email.trim())
+    ? "Enter a valid email address, such as name@example.com."
+    : "";
 
   useEffect(() => {
     if (videoRef.current && stream) videoRef.current.srcObject = stream;
@@ -48,11 +53,15 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
 
   async function startCheck(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setEmailTouched(true);
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const normalizedEmail = email.trim().toLowerCase();
       let cameraStream = streamRef.current;
       if (!cameraStream) {
         if (!navigator.mediaDevices?.getUserMedia) {
@@ -117,11 +126,27 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
         throw new Error(result.error || "Face verification failed. Check your email and try again.");
       }
 
-      const { error: sessionError } = await createClient().auth.verifyOtp({
+      const supabase = createClient();
+      const { data: sessionData, error: sessionError } = await supabase.auth.verifyOtp({
         token_hash: result.token_hash,
         type: "magiclink",
       });
       if (sessionError) throw new Error("Face matched, but Supabase could not complete sign-in. Try your password instead.");
+      if (sessionData.user) {
+        try {
+          const { error: notificationError } = await supabase.from("notifications").insert({
+            user_id: sessionData.user.id,
+            category: "security",
+            event_type: "face_sign_in",
+            title: "Face sign-in completed",
+            message: "Your DeepFaces account was signed in with face verification.",
+            href: "/setting",
+          });
+          if (notificationError) console.error("Could not save face sign-in alert:", notificationError.message);
+        } catch (notificationError) {
+          console.error("Could not save face sign-in alert:", notificationError);
+        }
+      }
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       onAuthenticated();
@@ -143,7 +168,7 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={(event) => void startCheck(event)} className="space-y-4">
+      <form noValidate onSubmit={(event) => void startCheck(event)} className="space-y-4">
         <label className="mb-2 block text-xs font-semibold tracking-wide text-slate-300" htmlFor="face-login-email">EMAIL ADDRESS</label>
         <div className="relative">
           <Mail size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400/70" />
@@ -151,15 +176,20 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
             id="face-login-email"
             required
             type="email"
+            pattern={EMAIL_HTML_PATTERN}
             maxLength={150}
             autoComplete="email"
             value={email}
+            onBlur={() => setEmailTouched(true)}
             onChange={(event) => setEmail(event.target.value)}
             disabled={Boolean(challengeId) || busy}
             placeholder="name@example.com"
+            aria-invalid={Boolean(emailError)}
+            aria-describedby={emailError ? "face-login-email-error" : undefined}
             className="h-14 w-full rounded-2xl border border-white/10 bg-white/[0.045] pl-12 pr-4 text-sm text-white outline-none transition placeholder:text-slate-500 hover:border-white/20 focus:border-cyan-400/60 focus:ring-4 focus:ring-cyan-400/10 disabled:opacity-60"
           />
         </div>
+        {emailError && <p id="face-login-email-error" role="alert" className="-mt-2 text-xs text-rose-300">{emailError}</p>}
         {!challengeId ? (
           <button type="submit" disabled={busy} className="group relative flex h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl border border-blue-300/30 bg-gradient-to-r from-[#2864E8] via-[#3578F6] to-[#2455D8] text-sm font-semibold text-white shadow-[0_10px_35px_rgba(37,99,235,0.25)] transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60">
             {busy ? <><LoaderCircle size={16} className="animate-spin" /> Preparing camera check…</> : <><Camera size={17} /> Start face verification</>}

@@ -1,0 +1,203 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { Eye, EyeOff, Fingerprint, LockKeyhole, LoaderCircle } from "lucide-react";
+import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { getPasswordError, PASSWORD_HTML_PATTERN } from "@/lib/auth-validation";
+import { getErrorMessage } from "@/lib/utils";
+
+export default function ResetPasswordScreen() {
+  const [ready, setReady] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  const passwordError = passwordTouched ? getPasswordError(password) : null;
+  const confirmError = confirmTouched
+    ? !confirmPassword
+      ? "Confirm your password."
+      : confirmPassword !== password
+        ? "Passwords do not match."
+        : null
+    : null;
+
+  useEffect(() => {
+    if (!hasSupabaseConfig) {
+      setMessage("Supabase is not configured. Check your .env.local file.");
+      setChecking(false);
+      return;
+    }
+
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("error")) {
+      setMessage("That password reset link is invalid or expired. Request a new one from the login page.");
+      setChecking(false);
+      return;
+    }
+
+    const supabase = createClient();
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session) {
+        setReady(true);
+        setMessage("");
+        setChecking(false);
+      }
+    });
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) setMessage("Could not validate the reset link. Request a new one from the login page.");
+      else if (data.session) setReady(true);
+      else setMessage("That password reset link is invalid or expired. Request a new one from the login page.");
+      setChecking(false);
+    });
+
+    return () => authListener.subscription.unsubscribe();
+  }, []);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordTouched(true);
+    setConfirmTouched(true);
+    setMessage("");
+
+    const validationError = getPasswordError(password);
+    if (validationError) return;
+    if (password !== confirmPassword) return;
+
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const { data: updateData, error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      if (updateData.user) {
+        try {
+          const { error: notificationError } = await supabase.from("notifications").insert({
+            user_id: updateData.user.id,
+            category: "security",
+            event_type: "password_reset_completed",
+            title: "Password reset completed",
+            message: "Your DeepFaces account password was successfully changed.",
+            href: "/setting",
+          });
+          if (notificationError) console.error("Could not save password reset alert:", notificationError.message);
+        } catch (notificationError) {
+          console.error("Could not save password reset alert:", notificationError);
+        }
+      }
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
+      setSuccess(true);
+    } catch (error) {
+      setMessage(getErrorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#050B16] px-4 py-10 text-white">
+      <section className="relative w-full max-w-[460px] overflow-hidden rounded-[30px] border border-white/10 bg-white/[0.055] p-7 shadow-[0_30px_100px_rgba(0,0,0,0.4)] backdrop-blur-3xl sm:p-10">
+        <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/70 to-transparent" />
+        <div className="flex size-12 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-300"><Fingerprint size={23} /></div>
+        <p className="mt-6 text-[10px] font-bold tracking-[0.25em] text-cyan-400">ACCOUNT RECOVERY</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Set a new password</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-400">Choose a password with 6–12 characters, including uppercase, lowercase, a number, and a special character.</p>
+
+        {checking ? (
+          <div className="mt-7 flex items-center gap-2 text-sm text-slate-300"><LoaderCircle size={16} className="animate-spin" /> Checking your secure reset link…</div>
+        ) : success ? (
+          <div role="status" className="mt-7 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-sm leading-6 text-emerald-200">
+            Password updated. You can now <Link className="font-semibold underline underline-offset-2" href="/login">sign in</Link> with your new password.
+          </div>
+        ) : ready ? (
+          <form noValidate onSubmit={handleSubmit} className="mt-7 space-y-5">
+            <PasswordField
+              id="new-password"
+              label="NEW PASSWORD"
+              value={password}
+              onChange={setPassword}
+              onBlur={() => setPasswordTouched(true)}
+              error={passwordError}
+              visible={showPassword}
+              onToggleVisible={() => setShowPassword((current) => !current)}
+            />
+            <PasswordField
+              id="confirm-new-password"
+              label="CONFIRM PASSWORD"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              onBlur={() => setConfirmTouched(true)}
+              error={confirmError}
+              visible={showConfirm}
+              onToggleVisible={() => setShowConfirm((current) => !current)}
+            />
+            {message && <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-300">{message}</p>}
+            <button type="submit" disabled={busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-60">
+              {busy && <LoaderCircle size={16} className="animate-spin" />}{busy ? "Updating password…" : "Update password"}
+            </button>
+          </form>
+        ) : (
+          <div className="mt-7 space-y-4">
+            <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-400/10 p-4 text-sm leading-6 text-rose-200">{message || "The reset link could not be verified."}</p>
+            <Link href="/login" className="block text-center text-sm font-semibold text-cyan-300 transition hover:text-cyan-100">Return to sign in</Link>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function PasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  onBlur,
+  error,
+  visible,
+  onToggleVisible,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  error: string | null;
+  visible: boolean;
+  onToggleVisible: () => void;
+}) {
+  const errorId = `${id}-error`;
+  return (
+    <label className="block" htmlFor={id}>
+      <span className="mb-2 block text-xs font-semibold tracking-wide text-slate-300">{label}</span>
+      <span className="relative block">
+        <LockKeyhole size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400/70" />
+        <input
+          id={id}
+          required
+          type={visible ? "text" : "password"}
+          minLength={6}
+          maxLength={12}
+          pattern={PASSWORD_HTML_PATTERN}
+          autoComplete="new-password"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={onBlur}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+          className="h-12 w-full rounded-xl border border-white/10 bg-white/[0.045] pl-11 pr-12 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400/60 focus:ring-4 focus:ring-cyan-400/10"
+        />
+        <button type="button" onClick={onToggleVisible} aria-label={visible ? "Hide password" : "Show password"} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300">{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+      </span>
+      {error && <span id={errorId} role="alert" className="mt-1.5 block text-xs text-rose-300">{error}</span>}
+    </label>
+  );
+}

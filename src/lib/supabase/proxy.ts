@@ -26,7 +26,7 @@ export async function updateSession(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const pathname = request.nextUrl.pathname;
-  const privatePageRoots = ["/home", "/tasks", "/identityregistry", "/recognition", "/faceenrollment", "/setting"];
+  const privatePageRoots = ["/home", "/notifications", "/identityregistry", "/recognition", "/faceenrollment", "/setting"];
   const isPrivatePage = privatePageRoots.some((root) => pathname === root || pathname.startsWith(`${root}/`));
   const isAuthPage = pathname === "/login" || pathname === "/register";
   const isFaceEnrollmentCallback = pathname === "/register" && request.nextUrl.searchParams.get("face-enroll") === "1";
