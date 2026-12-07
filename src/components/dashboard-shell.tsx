@@ -27,7 +27,7 @@ type Props = {
 const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "users", label: "Identity registry", icon: Fingerprint },
-  { id: "search", label: "Recognization", icon: PresentationIcon},
+  { id: "search", label: "Recognition", icon: PresentationIcon},
   { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "tasks", label: "Notification", icon: Bell },
   { id: "setting", label: "Setting", icon: SettingsIcon },
@@ -85,7 +85,17 @@ function DashboardLayout({ activeTab, role, displayName, email, taskCount, pendi
   }
 
   const navItems = role === "admin" ? adminNavItems : userNavItems;
-  const title = activeTab === "overview" ? (role === "admin" ? "Command center" : "My workspace") : activeTab === "tasks" ? (role === "admin" ? "Review queue" : "My tasks") : activeTab === "users" ? "Identity registry" : "Face enrollment";
+  const title = activeTab === "overview"
+    ? (role === "admin" ? "Command center" : "My workspace")
+    : activeTab === "tasks"
+      ? (role === "admin" ? "Review queue" : "My tasks")
+      : activeTab === "users"
+        ? "Identity registry"
+        : activeTab === "face"
+          ? "Face enrollment"
+          : activeTab === "search"
+            ? "Recognition"
+            : "Settings";
   const PageIcon = navItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
 
   return (

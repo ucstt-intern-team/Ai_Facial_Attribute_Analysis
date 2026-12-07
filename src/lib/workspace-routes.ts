@@ -1,0 +1,15 @@
+import type { AppTab } from "@/types";
+
+export const workspaceTabPaths: Record<AppTab, string> = {
+  overview: "/home",
+  tasks: "/tasks",
+  users: "/identityregistry",
+  search: "/recognition",
+  face: "/faceenrollment",
+  setting: "/setting",
+};
+
+export function workspaceTabFromPath(pathname: string | null): AppTab {
+  const match = Object.entries(workspaceTabPaths).find(([, path]) => path === pathname);
+  return (match?.[0] as AppTab | undefined) ?? "overview";
+}

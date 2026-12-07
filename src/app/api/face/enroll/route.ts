@@ -6,15 +6,16 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const supabase = await createServerSupabaseClient();
-    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
-    if (claimsError || !claimsData?.claims) {
-      return NextResponse.json({ error: "Sign in before enrolling a face profile." }, { status: 401 });
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const currentSession = sessionData.session;
+    if (sessionError || !currentSession?.refresh_token) {
+      return NextResponse.json({ error: "Your sign-in session is missing. Sign in again before enrolling your face." }, { status: 401 });
     }
 
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-    if (!accessToken) {
-      return NextResponse.json({ error: "Your session expired. Sign in again." }, { status: 401 });
+    const { data: refreshedData, error: refreshError } = await supabase.auth.refreshSession(currentSession);
+    const accessToken = refreshedData.session?.access_token;
+    if (refreshError || !accessToken) {
+      return NextResponse.json({ error: "Your sign-in session has expired. Sign in again before enrolling your face." }, { status: 401 });
     }
 
     const serviceUrl = process.env.FACE_SERVICE_URL;
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
       signal: AbortSignal.timeout(300_000),
     });
     const body = await upstream.json().catch(() => ({ error: "The face service returned an invalid response." }));
+    if (upstream.status === 401) {
+      return NextResponse.json({ error: "Your Supabase session could not be verified. Sign out and sign in again, then retry enrollment." }, { status: 401 });
+    }
     return NextResponse.json(body, { status: upstream.status });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not reach the Python face service.";

@@ -3,7 +3,7 @@
 import { Database, Plus } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { AppRole, AppTab, TaskInput, TaskRow, ToastMessage, UserInput, UserRow } from "@/types";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
@@ -21,6 +21,7 @@ import CreateUserDialog from "@/components/users/create-user";
 import DeleteUserDialog from "@/components/users/delete-user";
 import UpdateUserDialog from "@/components/users/update-user";
 import UserList from "@/components/users/user-list";
+import { workspaceTabFromPath, workspaceTabPaths } from "@/lib/workspace-routes";
 
 type ActiveDialog =
   | { kind: "create-task" }
@@ -36,12 +37,15 @@ const taskSelect = "id,user_id,title,description,status,created_at";
 
 export default function Dashboard() {
   const router = useRouter();
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const activeTab = workspaceTabFromPath(pathname);
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(!hasSupabaseConfig);
   const [role, setRole] = useState<AppRole>("user");
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AppTab>("overview");
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loadingData, setLoadingData] = useState(false);
@@ -73,11 +77,17 @@ export default function Dashboard() {
     const profile = nextUsers.find((user) => user.auth_user_id === authUserId);
     setTasks(nextTasks);
     setUsers(nextUsers);
-    setRole(profile?.role ?? "user");
+    const nextRole = profile?.role ?? "user";
+    setRole(nextRole);
     setFaceEnrolledAt(profile?.face_enrolled_at ?? null);
-    if (!profile?.face_enrolled_at) setActiveTab("face");
+    const currentPath = pathnameRef.current;
+    if (currentPath === "/identityregistry" && nextRole !== "admin") {
+      router.replace("/home");
+    } else if (!profile?.face_enrolled_at && currentPath !== "/faceenrollment") {
+      router.replace("/faceenrollment");
+    }
     setLoadingData(false);
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (!hasSupabaseConfig) return;
@@ -104,7 +114,6 @@ export default function Dashboard() {
         setUsers([]);
         setRole("user");
         setFaceEnrolledAt(null);
-        setActiveTab("overview");
         setDataError("");
       }
     });
@@ -114,6 +123,15 @@ export default function Dashboard() {
       authListener.subscription.unsubscribe();
     };
   }, [loadData, notify]);
+
+  useEffect(() => {
+    if (pathname !== "/tasks" || !tasks.length) return;
+    const pendingTaskId = window.sessionStorage.getItem("deepfaces.openTaskId");
+    if (!pendingTaskId) return;
+    const task = tasks.find((row) => String(row.id) === pendingTaskId);
+    window.sessionStorage.removeItem("deepfaces.openTaskId");
+    if (task) setDialog({ kind: "update-task", task });
+  }, [pathname, tasks]);
 
   useEffect(() => {
     if (!toast) return;
@@ -263,7 +281,7 @@ export default function Dashboard() {
       notify("success", `${user.name} is now ${newRole === "admin" ? "an admin" : "a user"}.`);
       if (user.auth_user_id === session?.user.id) {
         setRole(newRole);
-        if (newRole !== "admin" && activeTab === "users") setActiveTab("overview");
+        if (newRole !== "admin" && activeTab === "users") router.replace("/home");
         void loadData(session.user.id);
       }
     } catch (error) {
@@ -284,12 +302,18 @@ export default function Dashboard() {
 
   function navigate(tab: AppTab) {
     if (tab === "users" && role !== "admin") return;
-    setActiveTab(tab);
+    const nextPath = workspaceTabPaths[tab];
+    if (pathname === nextPath) return;
+    router.push(nextPath);
   }
 
   function openTask(task: TaskRow) {
-    setActiveTab("tasks");
-    setDialog({ kind: "update-task", task });
+    if (pathname === "/tasks") {
+      setDialog({ kind: "update-task", task });
+      return;
+    }
+    window.sessionStorage.setItem("deepfaces.openTaskId", String(task.id));
+    router.push(workspaceTabPaths.tasks);
   }
 
   if (!authReady) return <AuthLoadingSkeleton />;
@@ -297,8 +321,24 @@ export default function Dashboard() {
 
   const currentProfile = users.find((user) => user.auth_user_id === session.user.id);
   const displayName = currentProfile?.name || session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
-  const title = activeTab === "tasks" ? (role === "admin" ? "Review queue" : "My tasks") : activeTab === "users" ? "Identity registry" : activeTab === "face" ? "Face enrollment" : "";
-  const description = activeTab === "tasks" ? (role === "admin" ? "Track identity checks, follow-ups, and manual review work." : "View and update the tasks assigned to your account.") : activeTab === "users" ? "Manage identities and their access roles." : activeTab === "face" ? "Set up or replace the face profile linked to your account." : "";
+  const title = activeTab === "overview"
+    ? (role === "admin" ? "Command center" : "My workspace")
+    : activeTab === "tasks"
+      ? (role === "admin" ? "Review queue" : "My tasks")
+      : activeTab === "users"
+        ? "Identity registry"
+        : activeTab === "face"
+          ? "Face enrollment"
+          : activeTab === "search"
+            ? "Recognition"
+            : "Settings";
+  const description = activeTab === "tasks"
+    ? (role === "admin" ? "Track identity checks, follow-ups, and manual review work." : "View and update the tasks assigned to your account.")
+    : activeTab === "users"
+      ? "Manage identities and their access roles."
+      : activeTab === "face"
+        ? "Set up or replace the face profile linked to your account."
+        : "";
 
   return (
     <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} taskCount={tasks.length} pendingReviewCount={tasks.filter((task) => (task.status || "pending") === "pending").length} onNavigate={navigate} onSignOut={signOut}>
