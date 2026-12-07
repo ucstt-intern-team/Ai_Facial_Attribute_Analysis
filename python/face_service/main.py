@@ -463,3 +463,83 @@ def verify_face_login(
         raise HTTPException(status_code=401, detail="Face verification failed. Check your email and face, or use password sign-in.")
 
     return {"verified": True, "auth_user_id": auth_user_id}
+
+
+@app.post("/emotion/analyze")
+async def analyze_emotion(file: UploadFile = File(...)):
+
+    try:
+        # Read uploaded image
+        contents = await file.read()
+
+        if not contents:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded image is empty."
+            )
+
+        if len(contents) > 10 * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail="Image size is too large."
+            )
+
+        # Convert bytes to OpenCV image
+        image_array = np.frombuffer(
+            contents,
+            dtype=np.uint8
+        )
+
+        image = cv2.imdecode(
+            image_array,
+            cv2.IMREAD_COLOR
+        )
+
+        if image is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid image file."
+            )
+
+        # DeepFace emotion analysis
+        results = DeepFace.analyze(
+            img_path=image,
+            actions=["age", "emotion"],
+            enforce_detection=True,
+            detector_backend="opencv",
+            silent=True
+        )
+
+        if not results:
+            raise HTTPException(
+                status_code=400,
+                detail="No face detected."
+            )
+
+        # Get the first detected face
+        face = results[0]
+
+        emotions = {
+            key: round(float(value), 2)
+            for key, value in face["emotion"].items()
+        }
+
+        return {
+            "success": True,
+            "age": int(round(float(face["age"]))),
+            "dominant_emotion": face["dominant_emotion"],
+            "emotions": emotions,
+            "face_confidence": round(
+                float(face["face_confidence"]), 2
+            )
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
+

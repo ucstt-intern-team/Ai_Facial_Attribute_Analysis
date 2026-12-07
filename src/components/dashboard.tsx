@@ -10,6 +10,7 @@ import { getErrorMessage } from "@/lib/utils";
 import AuthScreen from "@/components/auth-screen";
 import DashboardShell from "@/components/dashboard-shell";
 import FaceEnrollment from "@/components/face-enrollment";
+import FaceRecognization from "@/components/face_recognization";
 import OverviewPage from "@/components/overview-page";
 import { AuthLoadingSkeleton, WorkspaceLoadingSkeleton } from "@/components/loading-skeletons";
 import { PrimaryButton, Toast } from "@/components/ui";
@@ -362,6 +363,7 @@ export default function Dashboard() {
               setFaceEnrolledAt(createdAt);
               setUsers((current) => current.map((user) => user.auth_user_id === session.user.id ? { ...user, face_enrolled_at: createdAt } : user));
             }} />}
+            {activeTab === "search" && <FaceRecognization />}
           </>
         )}
       </main>

@@ -9,3 +9,10 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
     </>
   );
 }
+
+
+// import Dashboard from "@/components/dashboard";
+
+// export default function WorkspaceLayout() {
+//   return <Dashboard />;
+// }
