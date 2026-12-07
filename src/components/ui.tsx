@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, CheckCheck, CircleHelp, Clock3, ClipboardList, Fingerprint, LoaderCircle, Search, Trash2, X } from "lucide-react";
+import { ClipboardList, Fingerprint, LoaderCircle, Search, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import type { ToastMessage, UserRow } from "@/types";
-import { getInitials, prettyStatus } from "@/lib/utils";
+import { getInitials } from "@/lib/utils";
 
 export function AppMark({ small = false }: { small?: boolean }) {
   return (
@@ -14,28 +14,11 @@ export function AppMark({ small = false }: { small?: boolean }) {
   );
 }
 
-export function StatusBadge({ status }: { status: string | null }) {
-  const normalized = status || "pending";
-  const styles: Record<string, string> = {
-    pending: "bg-amber-50 text-amber-700 ring-amber-200",
-    in_progress: "bg-sky-50 text-sky-700 ring-sky-200",
-    completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  };
-  const Icon = normalized === "completed" ? Check : normalized === "in_progress" ? Clock3 : CircleHelp;
-
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${styles[normalized] || "bg-slate-100 text-slate-600 ring-slate-200"}`}>
-      <Icon size={13} strokeWidth={2.2} />
-      {prettyStatus(normalized)}
-    </span>
-  );
-}
-
-export function Avatar({ user, size = "normal" }: { user: Pick<UserRow, "id" | "name">; size?: "normal" | "small" }) {
+export function Avatar({ user, size = "normal", src }: { user: Pick<UserRow, "id" | "name">; size?: "normal" | "small"; src?: string | null }) {
   const colors = ["bg-blue-100 text-blue-700", "bg-sky-100 text-sky-700", "bg-indigo-100 text-indigo-700", "bg-cyan-100 text-cyan-800"];
   return (
     <span className={`inline-flex shrink-0 items-center justify-center rounded-full font-bold ${colors[Math.abs(user.id) % colors.length]} ${size === "small" ? "size-8 text-[10px]" : "size-10 text-xs"}`}>
-      {getInitials(user.name)}
+      {src ? <img src={src} alt="" aria-hidden="true" className="size-full rounded-full object-cover" /> : getInitials(user.name)}
     </span>
   );
 }
@@ -144,10 +127,4 @@ export function StatCard({ label, value, detail, icon, color }: { label: string;
 export function ProgressLine({ label, count, total, color }: { label: string; count: number; total: number; color: string }) {
   const percent = total ? (count / total) * 100 : 0;
   return <div><div className="mb-1.5 flex items-center justify-between text-xs"><span className="text-slate-500">{label}</span><span className="font-semibold text-slate-700">{count}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${color}`} style={{ width: `${percent}%` }} /></div></div>;
-}
-
-export function RecentTaskIcon({ status }: { status: string | null }) {
-  if (status === "completed") return <CheckCheck size={16} />;
-  if (status === "in_progress") return <Clock3 size={16} />;
-  return <ClipboardList size={16} />;
 }

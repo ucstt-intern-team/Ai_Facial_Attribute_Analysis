@@ -26,6 +26,7 @@ import {
   hasSupabaseConfig,
 } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
+import { EMAIL_HTML_PATTERN, EMAIL_PATTERN, getPasswordError, PASSWORD_HTML_PATTERN } from "@/lib/auth-validation";
 
 export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
   const router = useRouter();
@@ -33,11 +34,34 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [touched, setTouched] = useState({ email: false, password: false, confirmPassword: false });
   const [message, setMessage] = useState<ToastMessage | null>(null);
   const [loginMethod, setLoginMethod] = useState<"password" | "face">("password");
   const [showFaceEnrollment, setShowFaceEnrollment] = useState(false);
+
+  const emailError = touched.email && !EMAIL_PATTERN.test(email.trim())
+    ? "Enter a valid email address, such as name@example.com."
+    : "";
+  const passwordError = touched.password
+    ? mode === "signup"
+      ? getPasswordError(password) || ""
+      : !password
+        ? "Enter your password."
+        : password.length < 6
+          ? "Password must be at least 6 characters."
+          : ""
+    : "";
+  const confirmPasswordError = touched.confirmPassword
+    ? !confirmPassword
+      ? "Confirm your password."
+      : confirmPassword !== password
+        ? "Passwords do not match."
+        : ""
+    : "";
 
   useEffect(() => {
     if (mode !== "signup" || !hasSupabaseConfig) return;
@@ -67,6 +91,24 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
 
     if (!hasSupabaseConfig) return;
 
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setTouched((current) => ({ ...current, email: true }));
+      return;
+    }
+    if (mode === "signup" && getPasswordError(password)) {
+      setTouched((current) => ({ ...current, password: true }));
+      return;
+    }
+    if (mode === "signin" && (!password || password.length < 6)) {
+      setTouched((current) => ({ ...current, password: true }));
+      return;
+    }
+    if (mode === "signup" && password !== confirmPassword) {
+      setTouched((current) => ({ ...current, confirmPassword: true }));
+      return;
+    }
+
     setBusy(true);
     setMessage(null);
 
@@ -74,16 +116,31 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
       const supabase = createClient();
 
       if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
+        const { data: signInData, error } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
           password,
         });
 
         if (error) throw error;
+        if (signInData.user) {
+          try {
+            const { error: notificationError } = await supabase.from("notifications").insert({
+              user_id: signInData.user.id,
+              category: "security",
+              event_type: "sign_in",
+              title: "New sign-in",
+              message: "Your DeepFaces account was signed in with email and password.",
+              href: "/setting",
+            });
+            if (notificationError) console.error("Could not save sign-in alert:", notificationError.message);
+          } catch (notificationError) {
+            console.error("Could not save sign-in alert:", notificationError);
+          }
+        }
         router.replace("/home");
       } else {
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
+          email: normalizedEmail,
           password,
           options: {
             data: { name: name.trim() },
@@ -107,6 +164,31 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
         kind: "error",
         message: getErrorMessage(error),
       });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    const normalizedEmail = email.trim().toLowerCase();
+    setTouched((current) => ({ ...current, email: true }));
+    setMessage(null);
+    if (!EMAIL_PATTERN.test(normalizedEmail)) return;
+    if (!hasSupabaseConfig) return;
+
+    setBusy(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+        redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      });
+      if (error) throw error;
+      setMessage({
+        kind: "info",
+        message: "If an account exists for that email, a password reset link is on its way.",
+      });
+    } catch (error) {
+      setMessage({ kind: "error", message: getErrorMessage(error) });
     } finally {
       setBusy(false);
     }
@@ -309,7 +391,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
           {mode === "signin" && loginMethod === "face" ? (
             <FaceSignIn onAuthenticated={() => router.replace("/home")} onUsePassword={() => setLoginMethod("password")} />
           ) : (
-          <form onSubmit={handleSubmit} className="relative space-y-5">
+          <form noValidate onSubmit={handleSubmit} className="relative space-y-5">
 
             {/* NAME INPUT */}
             {mode === "signup" && (
@@ -357,15 +439,20 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
                 <input
                   required
                   type="email"
+                    pattern={EMAIL_HTML_PATTERN}
                   maxLength={150}
                   autoComplete="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+                  onChange={(e) => { setEmail(e.target.value); setMessage(null); }}
                   placeholder="name@example.com"
+                  aria-invalid={Boolean(emailError)}
+                  aria-describedby={emailError ? "auth-email-error" : undefined}
                   className="h-14 w-full rounded-2xl border border-white/10 bg-white/[0.045] pl-12 pr-4 text-sm text-white outline-none transition-all duration-300 placeholder:text-slate-500 hover:border-white/20 hover:bg-white/[0.07] focus:border-cyan-400/60 focus:bg-cyan-400/[0.04] focus:ring-4 focus:ring-cyan-400/10"
                 />
 
               </div>
+              {emailError && <p id="auth-email-error" role="alert" className="mt-1.5 text-xs text-rose-300">{emailError}</p>}
             </div>
 
             {/* PASSWORD INPUT */}
@@ -386,14 +473,19 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
                   required
                   type={showPassword ? "text" : "password"}
                   minLength={6}
+                  maxLength={mode === "signup" ? 12 : 128}
+                  pattern={mode === "signup" ? PASSWORD_HTML_PATTERN : undefined}
                   autoComplete={
                     mode === "signin"
                       ? "current-password"
                       : "new-password"
                   }
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onBlur={() => setTouched((current) => ({ ...current, password: true }))}
+                  onChange={(e) => { setPassword(e.target.value); setMessage(null); }}
                   placeholder="Enter your password"
+                  aria-invalid={Boolean(passwordError)}
+                  aria-describedby={passwordError ? "auth-password-error" : mode === "signup" ? "auth-password-hint" : undefined}
                   className="h-14 w-full rounded-2xl border border-white/10 bg-white/[0.045] pl-12 pr-12 text-sm text-white outline-none transition-all duration-300 placeholder:text-slate-500 hover:border-white/20 hover:bg-white/[0.07] focus:border-cyan-400/60 focus:bg-cyan-400/[0.04] focus:ring-4 focus:ring-cyan-400/10"
                 />
 
@@ -413,6 +505,45 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
                 </button>
 
               </div>
+              {passwordError
+                ? <p id="auth-password-error" role="alert" className="mt-1.5 text-xs text-rose-300">{passwordError}</p>
+                : mode === "signup"
+                  ? <p id="auth-password-hint" className="mt-1.5 text-xs text-slate-400">6–12 characters with uppercase, lowercase, a number, and a special character.</p>
+                  : null}
+
+              {mode === "signup" ? (
+                <div className="mt-4">
+                  <label className="mb-2 block text-xs font-semibold tracking-wide text-slate-300" htmlFor="confirm-password">CONFIRM PASSWORD</label>
+                  <div className="relative">
+                    <LockKeyhole size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-400/70" />
+                    <input
+                      id="confirm-password"
+                      required
+                      type={showConfirmPassword ? "text" : "password"}
+                      maxLength={12}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onBlur={() => setTouched((current) => ({ ...current, confirmPassword: true }))}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      placeholder="Re-enter your password"
+                      aria-invalid={Boolean(confirmPasswordError)}
+                      aria-describedby={confirmPasswordError ? "auth-confirm-password-error" : undefined}
+                      className="h-14 w-full rounded-2xl border border-white/10 bg-white/[0.045] pl-12 pr-12 text-sm text-white outline-none transition-all duration-300 placeholder:text-slate-500 hover:border-white/20 hover:bg-white/[0.07] focus:border-cyan-400/60 focus:bg-cyan-400/[0.04] focus:ring-4 focus:ring-cyan-400/10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((current) => !current)}
+                      aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-cyan-300"
+                    >
+                      {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                  {confirmPasswordError && <p id="auth-confirm-password-error" role="alert" className="mt-1.5 text-xs text-rose-300">{confirmPasswordError}</p>}
+                </div>
+              ) : (
+                <button type="button" onClick={() => void handleForgotPassword()} disabled={busy} className="mt-3 text-xs font-semibold text-cyan-300 transition hover:text-cyan-100 disabled:opacity-50">Forgot password?</button>
+              )}
             </div>
 
             {/* FEEDBACK MESSAGE */}

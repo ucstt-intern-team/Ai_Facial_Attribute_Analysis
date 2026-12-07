@@ -22,6 +22,7 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
   const [forwardSamples, setForwardSamples] = useState<Blob[]>([]);
   const [poseIndex, setPoseIndex] = useState(0);
   const [cameraReady, setCameraReady] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -35,6 +36,8 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
   }, []);
 
   async function startCamera() {
+    if (cameraStarting || cameraReady) return;
+    setCameraStarting(true);
     setError("");
     setSuccess("");
     try {
@@ -45,7 +48,15 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
       setCameraReady(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start the camera.");
+    } finally {
+      setCameraStarting(false);
     }
+  }
+
+  function closeCamera() {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setCameraReady(false);
   }
 
   function captureFrame(video: HTMLVideoElement): Promise<Blob> {
@@ -121,9 +132,7 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
       const createdAt = new Date().toISOString();
       onEnrolled(createdAt);
       setSuccess(result.message || "Your face profile was enrolled successfully.");
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      setCameraReady(false);
+      closeCamera();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Face enrollment failed.";
       const failedPose = poses.find((pose) => message.toLowerCase().includes(`the ${pose.key} frame`) || message.toLowerCase().includes(`in the ${pose.key} frame`));
@@ -173,10 +182,11 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
 
             <div className="flex flex-wrap gap-2">
               {!cameraReady ? (
-                <button type="button" onClick={() => void startCamera()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white transition hover:bg-blue-800"><Video size={15} /> Start camera</button>
+                <button type="button" onClick={() => void startCamera()} disabled={cameraStarting || busy} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60">{cameraStarting ? <LoaderCircle size={15} className="animate-spin" /> : <Video size={15} />}{cameraStarting ? "Opening camera…" : "Open camera"}</button>
               ) : (
                 <>
                   <button type="button" onClick={() => void capturePose()} disabled={busy || completeCount === poses.length} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50"><ScanFace size={15} /> Capture {currentPose?.label.toLowerCase()}</button>
+                  <button type="button" onClick={closeCamera} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><VideoOff size={14} /> Close camera</button>
                   <button type="button" onClick={resetCapture} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"><RotateCcw size={14} /> Start over</button>
                 </>
               )}
