@@ -23,7 +23,7 @@ from supabase import Client, create_client
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(REPOSITORY_ROOT / ".env.local")
+load_dotenv(REPOSITORY_ROOT / ".env")
 
 FACE_MODELS = ("Facenet512", "ArcFace")
 PROFILE_MODEL = "FaceMeshAlign+FaceMeshBlink+Facenet512+ArcFace-v3"

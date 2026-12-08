@@ -51,6 +51,23 @@ export function WorkspaceLoadingSkeleton({ activeTab }: { activeTab: AppTab }) {
     );
   }
 
+  if (activeTab === "about") {
+    return (
+      <div role="status" aria-label="Loading About us page" aria-busy="true" className="space-y-6">
+        <span className="sr-only">Loading About us page…</span>
+        <section className="space-y-5 rounded-[28px] bg-[#10243a] p-7 sm:p-10">
+          <Skeleton className="h-3 w-28 bg-white/15" />
+          <Skeleton className="h-10 w-[76%] bg-white/15" />
+          <Skeleton className="h-4 w-[82%] bg-white/15" />
+          <Skeleton className="h-4 w-[65%] bg-white/15" />
+          <Skeleton className="h-8 w-48 rounded-full bg-white/15" />
+        </section>
+        <section className="grid gap-4 md:grid-cols-3"><Skeleton className="h-48 rounded-[22px]" /><Skeleton className="h-48 rounded-[22px]" /><Skeleton className="h-48 rounded-[22px]" /></section>
+        <Skeleton className="h-36 rounded-[22px]" />
+      </div>
+    );
+  }
+
   return (
     <div role="status" aria-label="Loading identity workspace" aria-busy="true" className="space-y-6">
       <span className="sr-only">Loading identity workspace…</span>

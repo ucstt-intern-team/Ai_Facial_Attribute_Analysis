@@ -1,5 +1,5 @@
 export type AppRole = "admin" | "user";
-export type AppTab = "overview" | "notifications" | "users" | "face" | "setting" | "search";
+export type AppTab = "overview" | "notifications" | "users" | "face" | "setting" | "search" | "about";
 
 export type NotificationCategory = "security" | "workspace";
 

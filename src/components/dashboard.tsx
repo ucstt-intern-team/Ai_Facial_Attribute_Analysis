@@ -2,6 +2,7 @@
 
 import { Database, Plus } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
+import { subDays } from "date-fns";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { AppRole, AppTab, NotificationCategory, NotificationRow, ToastMessage, UserInput, UserRow } from "@/types";
@@ -20,6 +21,8 @@ import DeleteUserDialog from "@/components/users/delete-user";
 import UpdateUserDialog from "@/components/users/update-user";
 import UserList from "@/components/users/user-list";
 import { workspaceTabFromPath, workspaceTabPaths } from "@/lib/workspace-routes";
+import { clearLoginType, readLoginType, saveLoginType } from "@/lib/login-type";
+import AboutPage from "@/components/about-page";
 
 type ActiveDialog =
   | { kind: "create-user" }
@@ -38,8 +41,9 @@ export default function Dashboard() {
   const activeTab = workspaceTabFromPath(pathname);
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(!hasSupabaseConfig);
+  const [authReady, setAuthReady] = useState(false);
   const [role, setRole] = useState<AppRole>("user");
+  const [bootRole, setBootRole] = useState<AppRole>("user");
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -92,9 +96,15 @@ export default function Dashboard() {
 
     setLoadingData(true);
     setDataError("");
+    const expirationCutoff = subDays(new Date(), 15).toISOString();
+    const { error: cleanupError } = await supabase
+      .from("notifications")
+      .delete()
+      .lt("created_at", expirationCutoff);
+    if (cleanupError) console.warn("Could not clean expired notifications:", cleanupError.message);
     const [usersResult, notificationResult] = await Promise.all([
       supabase.from("users").select(userSelect).order("created_at", { ascending: false }),
-      supabase.from("notifications").select(notificationSelect).order("created_at", { ascending: false }).limit(100),
+      supabase.from("notifications").select(notificationSelect).gte("created_at", expirationCutoff).order("created_at", { ascending: false }).limit(200),
     ]);
 
     if (usersResult.error || notificationResult.error) {
@@ -107,6 +117,7 @@ export default function Dashboard() {
     setNotifications(nextNotifications);
     const nextRole = profile?.role ?? "user";
     setRole(nextRole);
+    saveLoginType(nextRole);
     setFaceEnrolledAt(profile?.face_enrolled_at ?? null);
     const currentPath = pathnameRef.current;
     if (currentPath === "/identityregistry" && nextRole !== "admin") {
@@ -118,7 +129,10 @@ export default function Dashboard() {
   }, [router]);
 
   useEffect(() => {
-    if (!hasSupabaseConfig) return;
+    if (!hasSupabaseConfig) {
+      setAuthReady(true);
+      return;
+    }
     const supabase = createClient();
     supabaseRef.current = supabase;
     let mounted = true;
@@ -138,6 +152,7 @@ export default function Dashboard() {
         window.setTimeout(() => { if (mounted) void loadData(nextSession.user.id); }, 0);
       }
       if (event === "SIGNED_OUT") {
+        clearLoginType();
         setNotifications([]);
         setUsers([]);
         setRole("user");
@@ -151,6 +166,10 @@ export default function Dashboard() {
       authListener.subscription.unsubscribe();
     };
   }, [loadData, notify, writeNotification]);
+
+  useEffect(() => {
+    setBootRole(readLoginType());
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -346,7 +365,9 @@ export default function Dashboard() {
     const supabase = supabaseRef.current;
     if (!supabase) return;
     const readAt = new Date().toISOString();
-    const { error } = await supabase.from("notifications").update({ read_at: readAt }).is("read_at", null);
+    let updateQuery = supabase.from("notifications").update({ read_at: readAt }).is("read_at", null);
+    if (role !== "admin") updateQuery = updateQuery.eq("category", "security");
+    const { error } = await updateQuery;
     if (error) {
       notify("error", getErrorMessage(error));
       return;
@@ -365,16 +386,37 @@ export default function Dashboard() {
     setNotifications((current) => current.filter((row) => row.id !== notificationId));
   }
 
-  async function openNotification(notification: NotificationRow) {
-    if (!notification.read_at) await markNotificationRead(notification.id);
-    router.push(notification.href || workspaceTabPaths.notifications);
-  }
+  if (!authReady) {
+    const isWorkspaceRoute = Object.values(workspaceTabPaths).includes(pathname ?? "");
+    if (!isWorkspaceRoute) return <AuthLoadingSkeleton />;
 
-  if (!authReady) return <AuthLoadingSkeleton />;
+    return (
+      <DashboardShell
+        activeTab={activeTab}
+        booting
+        role={bootRole}
+        displayName="Restoring your session…"
+        email=""
+        avatarUrl={null}
+        profileBusy={false}
+        unreadNotificationCount={0}
+        notifications={[]}
+        loadingNotifications
+        onNavigate={() => {}}
+        onSaveProfile={async () => false}
+        onSignOut={() => {}}
+      >
+        <main className={activeTab === "notifications" ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5" : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"}>
+          <WorkspaceLoadingSkeleton activeTab={activeTab} />
+        </main>
+      </DashboardShell>
+    );
+  }
   if (!session) return <AuthScreen initialMode="signin" />;
 
   const currentProfile = users.find((user) => user.auth_user_id === session.user.id);
   const displayName = currentProfile?.name || session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
+  const visibleNotifications = role === "admin" ? notifications : notifications.filter((notification) => notification.category === "security");
   const title = activeTab === "overview"
     ? (role === "admin" ? "Command center" : "My workspace")
     : activeTab === "notifications"
@@ -385,6 +427,8 @@ export default function Dashboard() {
           ? "Face enrollment"
           : activeTab === "search"
             ? "Recognition"
+            : activeTab === "about"
+              ? "About us"
             : "Settings";
   const description = activeTab === "notifications"
     ? "Review security alerts and workspace activity for your account."
@@ -395,9 +439,9 @@ export default function Dashboard() {
         : "";
 
   return (
-    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} avatarUrl={typeof session.user.user_metadata?.avatar_url === "string" ? session.user.user_metadata.avatar_url : null} profileBusy={profileBusy} unreadNotificationCount={notifications.filter((notification) => !notification.read_at).length} notifications={notifications} loadingNotifications={loadingData} onNavigate={navigate} onSaveProfile={saveProfile} onSignOut={signOut}>
-      <main className="mx-auto max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8">
-        {activeTab !== "overview" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} avatarUrl={typeof session.user.user_metadata?.avatar_url === "string" ? session.user.user_metadata.avatar_url : null} profileBusy={profileBusy} unreadNotificationCount={visibleNotifications.filter((notification) => !notification.read_at).length} notifications={visibleNotifications} loadingNotifications={loadingData} onNavigate={navigate} onSaveProfile={saveProfile} onSignOut={signOut}>
+      <main className={activeTab === "notifications" ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5" : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"}>
+        {activeTab !== "overview" && activeTab !== "notifications" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div><p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-700">Workspace / {role === "admin" ? "Administration" : "Personal"}</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>
           <div className="flex items-center gap-2">
             {activeTab === "users" && role === "admin" && <PrimaryButton onClick={() => setDialog({ kind: "create-user" })}><Plus size={16} /> Add identity</PrimaryButton>}
@@ -406,11 +450,12 @@ export default function Dashboard() {
 
         {dataError && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><div className="flex items-center gap-2"><Database size={17} /><span>{dataError}</span></div><button type="button" onClick={() => void loadData(session.user.id)} className="font-semibold underline underline-offset-2">Retry</button></div>}
 
-        {loadingData && !users.length && activeTab !== "notifications" ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
+        {loadingData && (activeTab === "overview" || activeTab === "notifications" || activeTab === "users") ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
           <>
-            {activeTab === "overview" && <OverviewPage notifications={notifications} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateUser={() => setDialog({ kind: "create-user" })} onNavigateNotifications={() => navigate("notifications")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
-            {activeTab === "notifications" && <NotificationCenter notifications={notifications} loading={loadingData} onMarkRead={(id) => void markNotificationRead(id)} onMarkAllRead={() => void markAllNotificationsRead()} onDelete={(id) => void deleteNotification(id)} onOpen={(notification) => void openNotification(notification)} />}
+            {activeTab === "overview" && <OverviewPage notifications={visibleNotifications} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateUser={() => setDialog({ kind: "create-user" })} onNavigateNotifications={() => navigate("notifications")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
+            {activeTab === "notifications" && <NotificationCenter notifications={notifications} loading={loadingData} role={role} onMarkRead={(id) => void markNotificationRead(id)} onMarkAllRead={() => void markAllNotificationsRead()} onDelete={(id) => void deleteNotification(id)} />}
             {activeTab === "users" && role === "admin" && <UserList users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} onSetRole={(user, nextRole) => void setUserRole(user, nextRole)} />}
+            {activeTab === "about" && <AboutPage />}
             {activeTab === "face" && <FaceEnrollment enrolledAt={faceEnrolledAt} onEnrolled={(createdAt) => {
               const wasEnrolled = Boolean(faceEnrolledAt);
               setFaceEnrolledAt(createdAt);

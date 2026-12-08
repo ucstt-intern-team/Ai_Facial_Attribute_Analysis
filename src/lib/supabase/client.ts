@@ -9,7 +9,7 @@ export function createClient() {
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
   if (!url || !publishableKey) {
-    throw new Error("Add your Supabase URL and publishable key to .env.local.");
+    throw new Error("Add your Supabase URL and publishable key to .env.");
   }
 
   return createBrowserClient(url, publishableKey);

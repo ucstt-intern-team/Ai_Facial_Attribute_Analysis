@@ -22,7 +22,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ aut
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !serviceKey) return NextResponse.json({ error: "Add the server-only service key to .env.local." }, { status: 503 });
+    if (!url || !serviceKey) return NextResponse.json({ error: "Add the server-only service key to .env." }, { status: 503 });
 
     const { data: targetProfile, error: targetError } = await supabase
       .from("users")

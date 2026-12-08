@@ -51,6 +51,25 @@ create table if not exists public.notifications (
 create index if not exists notifications_user_created_idx
   on public.notifications(user_id, created_at desc);
 
+create index if not exists notifications_created_at_idx
+  on public.notifications(created_at);
+
+-- If Supabase Cron (pg_cron) is enabled, remove alerts older than 15 days daily.
+-- Active accounts also receive lazy cleanup when their workspace data loads.
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    execute $cron$
+      select cron.schedule(
+        'deepfaces-notification-retention',
+        '0 3 * * *',
+        $purge$delete from public.notifications where created_at < now() - interval '15 days'$purge$
+      )
+    $cron$;
+  end if;
+end;
+$$;
+
 -- Link existing public user rows to their Supabase Auth accounts by email.
 update public.users as profile
 set auth_user_id = auth_user.id

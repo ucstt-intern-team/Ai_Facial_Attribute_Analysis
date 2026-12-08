@@ -27,14 +27,14 @@ A Next.js, React, TypeScript, Tailwind, Supabase, and Python/DeepFace project wi
 ## Update the Supabase database
 
 1. Open **Supabase → SQL Editor** for your project.
-2. Run [`supabase/setup.sql`](./supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, the signup trigger, and role-aware RLS policies while keeping the integer user ID used by tasks.
+2. Run [`supabase/setup.sql`](./supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, the signup trigger, and role-aware RLS policies.
 3. In **Authentication → URL Configuration → Redirect URLs**, allow `http://localhost:3000/**` or your local URL pattern.
 4. Create an account at `/register`. If email confirmation is enabled, confirm the address and return to the enrollment page.
 5. Promote your own account to `admin` with the SQL above. Do not make every new signup an admin.
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local` at the repository root and fill in your existing Supabase project values. Next.js and Python read this same file. Never commit `.env.local`, and never expose the service role key through a `NEXT_PUBLIC_` variable.
+Create a root `.env` file and add your existing Supabase project values. Next.js and Python read this same file. Never commit `.env`, and never expose the service role key through a `NEXT_PUBLIC_` variable.
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
@@ -71,7 +71,7 @@ python -m pip install -r python/face_service/requirements.txt
 python -m uvicorn main:app --app-dir python/face_service --reload --port 8001
 ```
 
-The service reads the root `.env.local`. DeepFace downloads model weights on first use, so the first enrollment or sign-in may take longer. Browsers allow camera access on `localhost` and HTTPS.
+The service reads the root `.env`. DeepFace downloads model weights on first use, so the first enrollment or sign-in may take longer. Browsers allow camera access on `localhost` and HTTPS.
 
 ## Main files
 

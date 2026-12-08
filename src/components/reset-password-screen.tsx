@@ -31,7 +31,7 @@ export default function ResetPasswordScreen() {
 
   useEffect(() => {
     if (!hasSupabaseConfig) {
-      setMessage("Supabase is not configured. Check your .env.local file.");
+      setMessage("Supabase is not configured. Check your .env file.");
       setChecking(false);
       return;
     }

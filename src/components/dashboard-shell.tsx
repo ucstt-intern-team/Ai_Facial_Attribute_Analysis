@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bell, CheckCircle2, ChevronUp, Fingerprint, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SettingsIcon, UserRound } from "lucide-react";
+import { ArrowRight, Bell, CheckCircle2, ChevronUp, Fingerprint, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SettingsIcon, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSidebar, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import type { LucideIcon } from "lucide-react";
@@ -16,6 +16,7 @@ import { PersonStandingIcon } from "lucide-react/dist/lucide-react.suffixed.js";
 
 type Props = {
   activeTab: AppTab;
+  booting?: boolean;
   role: AppRole;
   displayName: string;
   email: string;
@@ -37,6 +38,7 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "setting", label: "Setting", icon: SettingsIcon },
+  { id: "about", label: "About us", icon: Info },
 ];
 
 const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
@@ -44,6 +46,7 @@ const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "setting", label: "Setting", icon: SettingsIcon },
+  { id: "about", label: "About us", icon: Info },
 ];
 
 export default function DashboardShell(props: Props) {
@@ -57,7 +60,7 @@ export default function DashboardShell(props: Props) {
   );
 }
 
-function DashboardLayout({ activeTab, role, displayName, email, avatarUrl, profileBusy, unreadNotificationCount, notifications, loadingNotifications, children, onNavigate, onSaveProfile, onSignOut }: Props) {
+function DashboardLayout({ activeTab, booting = false, role, displayName, email, avatarUrl, profileBusy, unreadNotificationCount, notifications, loadingNotifications, children, onNavigate, onSaveProfile, onSignOut }: Props) {
   const { setOpenMobile } = useSidebar();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"account" | "notifications" | null>(null);
@@ -102,7 +105,9 @@ function DashboardLayout({ activeTab, role, displayName, email, avatarUrl, profi
           ? "Face enrollment"
           : activeTab === "search"
             ? "Recognition"
-            : "Settings";
+            : activeTab === "about"
+              ? "About us"
+              : "Settings";
   const PageIcon = navItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
 
   return (
@@ -126,8 +131,10 @@ function DashboardLayout({ activeTab, role, displayName, email, avatarUrl, profi
                       type="button"
                       isActive={activeTab === id}
                       tooltip={label}
-                      onClick={() => navigate(id)}
-                      className="h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100"
+                      aria-disabled={booting}
+                      tabIndex={booting ? -1 : 0}
+                      onClick={() => { if (!booting) navigate(id); }}
+                      className={`h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100 ${booting ? "pointer-events-none opacity-70" : ""}`}
                     >
                       <Icon className="text-slate-500 group-hover/menu-button:text-slate-300 group-data-[active=true]/menu-button:text-blue-300" />
                       <span>{label}</span>
@@ -151,7 +158,7 @@ function DashboardLayout({ activeTab, role, displayName, email, avatarUrl, profi
               <div className="my-1 h-px bg-white/10" />
               <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); setSignOutConfirmOpen(true); }} className="flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-semibold text-slate-200 transition hover:bg-rose-500/15 hover:text-rose-200"><LogOut size={15} /> Sign out</button>
             </div>}
-            <button type="button" aria-haspopup="menu" aria-expanded={accountMenuOpen} aria-label="Open account menu" onClick={() => setAccountMenuOpen((open) => !open)} className="flex h-12 w-full items-center gap-3 rounded-xl px-2 text-left text-slate-100 transition hover:bg-white/[0.06]">
+            <button type="button" aria-disabled={booting} tabIndex={booting ? -1 : 0} aria-haspopup="menu" aria-expanded={accountMenuOpen} aria-label="Open account menu" onClick={() => { if (!booting) setAccountMenuOpen((open) => !open); }} className={`flex h-12 w-full items-center gap-3 rounded-xl px-2 text-left text-slate-100 transition hover:bg-white/[0.06] ${booting ? "pointer-events-none opacity-70" : ""}`}>
               <Avatar user={{ id: 1, name: displayName }} src={avatarUrl} size="small" />
               <span className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden"><span className="block truncate text-xs font-semibold">{displayName}</span><span className="mt-0.5 block truncate text-[10px] text-slate-400">{email}</span></span>
               <ChevronUp size={15} className={`shrink-0 text-slate-500 transition group-data-[collapsible=icon]:hidden ${accountMenuOpen ? "rotate-180" : ""}`} />
@@ -167,8 +174,10 @@ function DashboardLayout({ activeTab, role, displayName, email, avatarUrl, profi
   {/* Left Side - Existing Header */}
   <div className="flex items-center gap-3">
     <SidebarTrigger
+      aria-disabled={booting}
+      tabIndex={booting ? -1 : 0}
       aria-label="Toggle sidebar"
-      className="-ml-2 size-9 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      className={`-ml-2 size-9 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 ${booting ? "pointer-events-none opacity-70" : ""}`}
     />
 
     <div>

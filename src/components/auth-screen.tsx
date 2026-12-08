@@ -121,7 +121,16 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
           password,
         });
 
-        if (error) throw error;
+        if (error) {
+          if (error.code === "invalid_credentials") {
+            void fetch("/api/auth/login-attempt", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: normalizedEmail }),
+            }).catch((reportError) => console.error("Could not report the failed sign-in attempt:", reportError));
+          }
+          throw error;
+        }
         if (signInData.user) {
           try {
             const { error: notificationError } = await supabase.from("notifications").insert({
@@ -378,7 +387,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
           {/* CONFIG WARNING */}
           {!hasSupabaseConfig && (
             <div className="mb-6 rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-200">
-              Supabase is not configured. Check your .env.local file.
+              Supabase is not configured. Check your .env file.
             </div>
           )}
 

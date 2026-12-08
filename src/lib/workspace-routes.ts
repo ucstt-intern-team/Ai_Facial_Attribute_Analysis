@@ -7,6 +7,7 @@ export const workspaceTabPaths: Record<AppTab, string> = {
   search: "/recognition",
   face: "/faceenrollment",
   setting: "/setting",
+  about: "/about",
 };
 
 export function workspaceTabFromPath(pathname: string | null): AppTab {
