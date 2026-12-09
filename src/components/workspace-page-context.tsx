@@ -9,7 +9,7 @@ export type WorkspacePageContextValue = {
   role: AppRole;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string) => Promise<boolean>;
 };
 
 const WorkspacePageContext = createContext<WorkspacePageContextValue | null>(null);

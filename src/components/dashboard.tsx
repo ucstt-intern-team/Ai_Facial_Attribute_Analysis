@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, Plus } from "lucide-react";
+import { Database } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { subDays } from "date-fns";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,13 +15,13 @@ import FaceEnrollment from "@/components/face-enrollment";
 import FaceRecognization from "@/components/face_recognization";
 import OverviewPage from "@/components/overview-page";
 import { AuthLoadingSkeleton, WorkspaceLoadingSkeleton } from "@/components/loading-skeletons";
-import { PrimaryButton, Toast } from "@/components/ui";
+import { Toast } from "@/components/ui";
 import CreateUserDialog from "@/components/users/create-user";
 import DeleteUserDialog from "@/components/users/delete-user";
 import UpdateUserDialog from "@/components/users/update-user";
 import UserList from "@/components/users/user-list";
 import { workspaceTabFromPath, workspaceTabPaths } from "@/lib/workspace-routes";
-import { clearLoginType, readLoginType, saveLoginType } from "@/lib/login-type";
+import { clearLoginType, ensureLoginExpiry, readLoginExpiry, readLoginType, saveLoginType, startLoginExpiry } from "@/lib/login-type";
 import { WorkspacePageProvider } from "@/components/workspace-page-context";
 
 type ActiveDialog =
@@ -124,6 +124,8 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       router.replace("/home");
     } else if (!profile?.face_enrolled_at && currentPath !== "/faceenrollment") {
       router.replace("/faceenrollment");
+    } else if (currentPath === "/setting" && nextRole !== "admin") {
+      router.replace("/home");
     }
     setLoadingData(false);
   }, [router]);
@@ -136,10 +138,41 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     const supabase = createClient();
     supabaseRef.current = supabase;
     let mounted = true;
+    let expiryTimer: number | null = null;
+    let expiring = false;
+
+    function expireSession() {
+      if (expiring) return;
+      expiring = true;
+      void supabase.auth.signOut().finally(() => {
+        if (!mounted) return;
+        setSession(null);
+        setAuthReady(true);
+        router.replace("/login");
+      });
+    }
+
+    function scheduleLoginExpiry(expiresAt: Date) {
+      if (expiryTimer !== null) window.clearTimeout(expiryTimer);
+      expiryTimer = window.setTimeout(expireSession, Math.max(0, expiresAt.getTime() - Date.now()));
+    }
+
+    function checkExpiryWhenPageResumes() {
+      const expiresAt = readLoginExpiry();
+      if (expiresAt && expiresAt.getTime() <= Date.now()) expireSession();
+    }
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
       if (error) notify("error", error.message);
+      if (data.session) {
+        const expiresAt = ensureLoginExpiry();
+        if (expiresAt.getTime() <= Date.now()) {
+          scheduleLoginExpiry(expiresAt);
+          return;
+        }
+        scheduleLoginExpiry(expiresAt);
+      }
       setSession(data.session);
       setAuthReady(true);
       if (data.session) void loadData(data.session.user.id);
@@ -148,10 +181,13 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       if (event === "SIGNED_IN" && nextSession) {
+        scheduleLoginExpiry(startLoginExpiry());
         setLoadingData(true);
         window.setTimeout(() => { if (mounted) void loadData(nextSession.user.id); }, 0);
       }
       if (event === "SIGNED_OUT") {
+        if (expiryTimer !== null) window.clearTimeout(expiryTimer);
+        expiryTimer = null;
         clearLoginType();
         setNotifications([]);
         setUsers([]);
@@ -160,12 +196,15 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         setDataError("");
       }
     });
+    document.addEventListener("visibilitychange", checkExpiryWhenPageResumes);
 
     return () => {
       mounted = false;
+      if (expiryTimer !== null) window.clearTimeout(expiryTimer);
+      document.removeEventListener("visibilitychange", checkExpiryWhenPageResumes);
       authListener.subscription.unsubscribe();
     };
-  }, [loadData, notify, writeNotification]);
+  }, [loadData, notify, router, writeNotification]);
 
   useEffect(() => {
     setBootRole(readLoginType());
@@ -261,7 +300,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       if (session) void writeNotification(session.user.id, "workspace", "access_role_changed", "Access role changed", `${user.name}'s role was changed to ${newRole}.`, "/identityregistry");
       if (user.auth_user_id === session?.user.id) {
         setRole(newRole);
-        if (newRole !== "admin" && activeTab === "users") router.replace("/home");
+        if (newRole !== "admin" && (activeTab === "users" || activeTab === "setting")) router.replace("/home");
         void loadData(session.user.id);
       }
     } catch (error) {
@@ -343,7 +382,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   }
 
   function navigate(tab: AppTab) {
-    if (tab === "users" && role !== "admin") return;
+    if (role !== "admin" && (tab === "users" || tab === "setting")) return;
     const nextPath = workspaceTabPaths[tab];
     if (pathname === nextPath) return;
     router.push(nextPath);
@@ -375,15 +414,18 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     setNotifications((current) => current.map((row) => row.read_at ? row : { ...row, read_at: readAt }));
   }
 
-  async function deleteNotification(notificationId: string) {
+  async function deleteNotification(notificationId: string): Promise<boolean> {
     const supabase = supabaseRef.current;
-    if (!supabase) return;
-    const { error } = await supabase.from("notifications").delete().eq("id", notificationId);
-    if (error) {
+    if (!supabase) return false;
+    try {
+      const { error } = await supabase.from("notifications").delete().eq("id", notificationId);
+      if (error) throw error;
+      setNotifications((current) => current.filter((row) => row.id !== notificationId));
+      return true;
+    } catch (error) {
       notify("error", getErrorMessage(error));
-      return;
+      return false;
     }
-    setNotifications((current) => current.filter((row) => row.id !== notificationId));
   }
 
   if (!authReady) {
@@ -417,27 +459,6 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   const currentProfile = users.find((user) => user.auth_user_id === session.user.id);
   const displayName = currentProfile?.name || session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
   const visibleNotifications = role === "admin" ? notifications : notifications.filter((notification) => notification.category === "security");
-  const title = activeTab === "overview"
-    ? (role === "admin" ? "Command center" : "My workspace")
-    : activeTab === "notifications"
-      ? "Notifications"
-      : activeTab === "users"
-        ? "Identity registry"
-        : activeTab === "face"
-          ? "Face enrollment"
-          : activeTab === "search"
-            ? "Recognition"
-            : activeTab === "about"
-              ? "About us"
-            : "Settings";
-  const description = activeTab === "notifications"
-    ? "Review security alerts and workspace activity for your account."
-    : activeTab === "users"
-      ? "Manage identities and their access roles."
-      : activeTab === "face"
-        ? "Set up or replace the face profile linked to your account."
-        : "";
-
   return (
     <WorkspacePageProvider value={{
       notifications,
@@ -445,24 +466,17 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       role,
       onMarkRead: (id) => void markNotificationRead(id),
       onMarkAllRead: () => void markAllNotificationsRead(),
-      onDelete: (id) => void deleteNotification(id),
+      onDelete: deleteNotification,
     }}>
     <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} avatarUrl={typeof session.user.user_metadata?.avatar_url === "string" ? session.user.user_metadata.avatar_url : null} profileBusy={profileBusy} unreadNotificationCount={visibleNotifications.filter((notification) => !notification.read_at).length} notifications={visibleNotifications} loadingNotifications={loadingData} onNavigate={navigate} onSaveProfile={saveProfile} onSignOut={signOut}>
       <main className={activeTab === "notifications" ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5" : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"}>
-        {activeTab !== "overview" && activeTab !== "notifications" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-          <div><p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-700">Workspace / {role === "admin" ? "Administration" : "Personal"}</p><h2 className="mt-1 text-[26px] font-semibold tracking-[-0.035em] text-slate-900">{title}</h2><p className="mt-1.5 text-sm text-slate-500">{description}</p></div>
-          <div className="flex items-center gap-2">
-            {activeTab === "users" && role === "admin" && <PrimaryButton onClick={() => setDialog({ kind: "create-user" })}><Plus size={16} /> Add identity</PrimaryButton>}
-          </div>
-        </div>}
-
         {dataError && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><div className="flex items-center gap-2"><Database size={17} /><span>{dataError}</span></div><button type="button" onClick={() => void loadData(session.user.id)} className="font-semibold underline underline-offset-2">Retry</button></div>}
 
         {loadingData && (activeTab === "overview" || activeTab === "notifications" || activeTab === "users") ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
           <>
             {activeTab === "overview" && <OverviewPage notifications={visibleNotifications} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateUser={() => setDialog({ kind: "create-user" })} onNavigateNotifications={() => navigate("notifications")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
             {activeTab === "users" && role === "admin" && <UserList users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} onSetRole={(user, nextRole) => void setUserRole(user, nextRole)} />}
-            {(activeTab === "notifications" || activeTab === "about") && children}
+            {(activeTab === "notifications" || activeTab === "about" || activeTab === "setting") && children}
             {activeTab === "face" && <FaceEnrollment enrolledAt={faceEnrolledAt} onEnrolled={(createdAt) => {
               const wasEnrolled = Boolean(faceEnrolledAt);
               setFaceEnrolledAt(createdAt);

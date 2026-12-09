@@ -27,7 +27,7 @@ A Next.js, React, TypeScript, Tailwind, Supabase, and Python/DeepFace project wi
 ## Update the Supabase database
 
 1. Open **Supabase → SQL Editor** for your project.
-2. Run [`supabase/setup.sql`](./supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, the signup trigger, and role-aware RLS policies.
+2. Run [`supabase/setup.sql`](./supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, face model settings, benchmark summary history, the signup trigger, and role-aware RLS policies.
 3. In **Authentication → URL Configuration → Redirect URLs**, allow `http://localhost:3000/**` or your local URL pattern.
 4. Create an account at `/register`. If email confirmation is enabled, confirm the address and return to the enrollment page.
 5. Promote your own account to `admin` with the SQL above. Do not make every new signup an admin.
@@ -41,11 +41,14 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-or-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-server-only-service-role-key
 FACE_SERVICE_URL=http://127.0.0.1:8001
+FACE_BENCHMARK_API_KEY=replace-with-a-long-random-secret
 FACE_MATCH_FACENET512_THRESHOLD=1.04
 FACE_MATCH_ARCFACE_THRESHOLD=1.13
 ```
 
-The publishable key is used by the browser with RLS. The service role key is used by the Next.js face-session route and the Python service. The threshold variables control the maximum L2 distance accepted for each model. The shown starting values are DeepFace defaults; they have not been calibrated for this project's camera, alignment, or user population. Change them only after evaluating genuine and different-person samples, then restart Python. Profiles from older model versions must be re-enrolled before face sign-in works with this version.
+The publishable key is used by the browser with RLS. The service role key is used by server-side Next.js routes and the Python service. Set `FACE_BENCHMARK_API_KEY` to the same long, private value for both services; it protects the internal benchmark endpoints. The threshold variables are fallback defaults for maximum L2 distance. Admins can manage the active models and thresholds in **Settings** after running the SQL setup. Changing the active enrollment models requires users to enroll again.
+
+The **Settings → Model performance benchmark** compares recognition detectors using images labeled with expected face counts, and compares DeepFace embedding models using labeled same-person/different-person pairs. FaceNet512 and ArcFace use the saved workspace thresholds; other available DeepFace encoders use DeepFace's pre-tuned thresholds and are benchmark candidates only. Model timing includes a separate warm-up measurement. Identity accuracy and false-accept/false-reject rates depend on the supplied test pairs and threshold; they are not a guarantee of real-world performance. Uploaded benchmark images are processed temporarily and are not persisted; only summary metrics are retained in Supabase.
 
 ## Run locally on Windows
 

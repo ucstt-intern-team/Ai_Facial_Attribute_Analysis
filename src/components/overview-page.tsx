@@ -107,7 +107,7 @@ function FaceEnginePanel() {
       </div>
       <div className="absolute left-4 top-4 flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-slate-300"><ScanFace size={14} className="text-blue-300" /> Model service</div>
       <div className="absolute right-4 top-4 rounded-full border border-blue-300/20 bg-blue-300/[0.08] px-2 py-1 font-mono text-[8px] uppercase tracking-[0.12em] text-blue-200">Pose enrollment</div>
-      <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between border-t border-white/10 pt-3"><div><p className="font-mono text-[8px] uppercase tracking-[0.18em] text-slate-400">Profile models</p><p className="mt-1 text-[11px] font-semibold text-slate-100">Facenet512 + ArcFace</p></div><span className="font-mono text-[9px] text-slate-400">POST /face/enroll</span></div>
+      <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between border-t border-white/10 pt-3"><div><p className="font-mono text-[8px] uppercase tracking-[0.18em] text-slate-400">Profile models</p><p className="mt-1 text-[11px] font-semibold text-slate-100">Managed in Settings</p></div><span className="font-mono text-[9px] text-slate-400">POST /face/enroll</span></div>
     </div>
   );
 }

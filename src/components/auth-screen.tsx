@@ -26,6 +26,7 @@ import {
   hasSupabaseConfig,
 } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
+import { startLoginExpiry } from "@/lib/login-type";
 import { EMAIL_HTML_PATTERN, EMAIL_PATTERN, getPasswordError, PASSWORD_HTML_PATTERN } from "@/lib/auth-validation";
 
 export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
@@ -131,6 +132,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
           }
           throw error;
         }
+        if (signInData.session) startLoginExpiry();
         if (signInData.user) {
           try {
             const { error: notificationError } = await supabase.from("notifications").insert({
@@ -165,6 +167,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
             message: "Account created. Confirm your email, then the face-enrollment step will open here.",
           });
         } else {
+          startLoginExpiry();
           setShowFaceEnrollment(true);
         }
       }

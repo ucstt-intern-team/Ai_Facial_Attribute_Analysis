@@ -4,37 +4,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const MAX_LIVENESS_CAPTURE_SIZE = 24 * 1024 * 1024;
+const LIVENESS_FRAME_COUNT = 24;
 const PYTHON_API_TIMEOUT_MS = 180_000;
-
-type ProfileInput = {
-  face_index: number;
-  gender: string | null;
-  race_ethnicity: string | null;
-};
-
-function isProfileArray(value: unknown): value is ProfileInput[] {
-  return (
-    Array.isArray(value) &&
-    value.every((item) => {
-      if (!item || typeof item !== "object") return false;
-      const profile = item as Record<string, unknown>;
-      return (
-        Number.isInteger(profile.face_index) &&
-        typeof profile.face_index === "number" &&
-        profile.face_index >= 0 &&
-        (profile.gender === null || typeof profile.gender === "string") &&
-        (profile.race_ethnicity === null ||
-          typeof profile.race_ethnicity === "string")
-      );
-    })
-  );
-}
 
 export async function POST(request: NextRequest) {
   try {
     const incoming = await request.formData();
     const file = incoming.get("file");
-    const profiles = incoming.get("profiles");
+    const livenessFrames = incoming.getAll("liveness_frames");
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Image file is required." }, { status: 400 });
@@ -55,34 +33,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let profileJson: string | null = null;
-    if (profiles !== null) {
-      if (typeof profiles !== "string") {
-        return NextResponse.json({ error: "Invalid profiles data." }, { status: 400 });
-      }
-      if (profiles.trim()) {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(profiles);
-        } catch {
-          return NextResponse.json(
-            { error: "Invalid profiles JSON format." },
-            { status: 400 }
-          );
-        }
-        if (!isProfileArray(parsed)) {
-          return NextResponse.json(
-            { error: "Profiles must be an array of valid face profile objects." },
-            { status: 400 }
-          );
-        }
-        profileJson = JSON.stringify(parsed);
-      }
+    if (livenessFrames.length !== 0 && livenessFrames.length !== LIVENESS_FRAME_COUNT) {
+      return NextResponse.json(
+        { error: `The blink check needs ${LIVENESS_FRAME_COUNT} camera frames. Start a new capture and try again.` },
+        { status: 400 },
+      );
     }
 
     const body = new FormData();
     body.append("file", file, file.name);
-    if (profileJson) body.append("profiles", profileJson);
+    let livenessBytes = 0;
+    for (const [index, frame] of livenessFrames.entries()) {
+      if (!(frame instanceof File)) {
+        return NextResponse.json({ error: "Invalid liveness frame." }, { status: 400 });
+      }
+      if (!["image/jpeg", "image/png", "image/webp"].includes(frame.type)) {
+        return NextResponse.json({ error: "Liveness frames must be JPEG, PNG, or WebP images." }, { status: 415 });
+      }
+      livenessBytes += frame.size;
+      if (livenessBytes > MAX_LIVENESS_CAPTURE_SIZE) {
+        return NextResponse.json({ error: "The blink-check capture is too large. Please try again." }, { status: 413 });
+      }
+      body.append("liveness_frames", frame, `liveness-${index + 1}.jpg`);
+    }
 
     const apiUrl = (
       process.env.FACE_API_URL || "http://127.0.0.1:8001"

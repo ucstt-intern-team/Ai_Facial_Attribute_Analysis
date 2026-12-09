@@ -36,6 +36,52 @@ create table if not exists public.face_profiles (
   created_at timestamp with time zone default now()
 );
 
+-- Runtime face-analysis and verification settings. Only server-side service_role
+-- clients can read or change these security-sensitive values.
+create table if not exists public.face_system_settings (
+  id boolean primary key default true check (id = true),
+  recognition_detector_backend text not null default 'ensemble'
+    check (recognition_detector_backend in ('ensemble', 'retinaface', 'mediapipe', 'opencv')),
+  recognition_min_face_confidence double precision not null default 0
+    check (recognition_min_face_confidence between 0 and 1),
+  quality_good_min integer not null default 75 check (quality_good_min between 1 and 100),
+  quality_fair_min integer not null default 45 check (quality_fair_min between 0 and 99),
+  landmark_detection_confidence double precision not null default 0.45
+    check (landmark_detection_confidence between 0 and 1),
+  blink_min_open_ratio double precision not null default 0.06
+    check (blink_min_open_ratio > 0 and blink_min_open_ratio <= 1),
+  blink_open_ratio_multiplier double precision not null default 0.88
+    check (blink_open_ratio_multiplier > 0 and blink_open_ratio_multiplier <= 1),
+  blink_closed_ratio_multiplier double precision not null default 0.82
+    check (blink_closed_ratio_multiplier > 0 and blink_closed_ratio_multiplier <= 1),
+  forward_yaw_tolerance double precision not null default 0.10
+    check (forward_yaw_tolerance between 0.001 and 0.5),
+  forward_pitch_tolerance double precision not null default 0.055
+    check (forward_pitch_tolerance between 0.001 and 0.5),
+  side_yaw_min double precision not null default 0.13
+    check (side_yaw_min between 0.001 and 0.5),
+  vertical_pitch_min double precision not null default 0.07
+    check (vertical_pitch_min between 0.001 and 0.5),
+  embedding_models text[] not null default array['Facenet512', 'ArcFace']::text[]
+    check (cardinality(embedding_models) > 0 and embedding_models <@ array['Facenet512', 'ArcFace']::text[]),
+  facenet512_threshold double precision not null default 1.04
+    check (facenet512_threshold > 0 and facenet512_threshold <= 1.5),
+  arcface_threshold double precision not null default 1.13
+    check (arcface_threshold > 0 and arcface_threshold <= 1.5),
+  updated_at timestamp with time zone not null default now(),
+  updated_by uuid references auth.users(id) on delete set null,
+  constraint face_system_settings_quality_order check (quality_fair_min < quality_good_min),
+  constraint face_system_settings_blink_order check (blink_closed_ratio_multiplier < blink_open_ratio_multiplier)
+);
+
+alter table public.face_system_settings enable row level security;
+revoke all on public.face_system_settings from public, anon, authenticated;
+grant all on public.face_system_settings to service_role;
+
+insert into public.face_system_settings (id)
+values (true)
+on conflict (id) do nothing;
+
 create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -53,6 +99,31 @@ create index if not exists notifications_user_created_idx
 
 create index if not exists notifications_created_at_idx
   on public.notifications(created_at);
+
+create table if not exists public.recognition_history (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  result_text text not null,
+  face_count integer not null default 0 check (face_count >= 0),
+  result_data jsonb not null,
+  created_at timestamp with time zone not null default now()
+);
+
+-- Benchmark history stores aggregate model metrics only, never the uploaded images.
+create table if not exists public.face_model_benchmark_runs (
+  id uuid primary key default gen_random_uuid(),
+  page text not null check (page in ('recognition', 'identity')),
+  created_by uuid references auth.users(id) on delete set null,
+  sample_count integer not null check (sample_count > 0),
+  result_data jsonb not null check (jsonb_typeof(result_data) = 'object'),
+  created_at timestamp with time zone not null default now()
+);
+
+create index if not exists face_model_benchmark_runs_created_idx
+  on public.face_model_benchmark_runs(created_at desc);
+
+create index if not exists recognition_history_user_created_idx
+  on public.recognition_history(user_id, created_at desc);
 
 -- If Supabase Cron (pg_cron) is enabled, remove alerts older than 15 days daily.
 -- Active accounts also receive lazy cleanup when their workspace data loads.
@@ -168,6 +239,8 @@ $$;
 alter table public.users enable row level security;
 alter table public.face_profiles enable row level security;
 alter table public.notifications enable row level security;
+alter table public.recognition_history enable row level security;
+alter table public.face_model_benchmark_runs enable row level security;
 
 do $$
 declare
@@ -177,7 +250,7 @@ begin
     select tablename, policyname
     from pg_policies
     where schemaname = 'public'
-      and tablename in ('users', 'face_profiles', 'notifications')
+      and tablename in ('users', 'face_profiles', 'notifications', 'recognition_history')
   loop
     execute format('drop policy if exists %I on public.%I', existing_policy.policyname, existing_policy.tablename);
   end loop;
@@ -218,10 +291,25 @@ create policy "Delete own notifications"
   on public.notifications for delete to authenticated
   using (user_id = (select auth.uid()));
 
+create policy "Read own recognition history"
+  on public.recognition_history for select to authenticated
+  using (user_id = (select auth.uid()));
+
+create policy "Create own recognition history"
+  on public.recognition_history for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+create policy "Delete own recognition history"
+  on public.recognition_history for delete to authenticated
+  using (user_id = (select auth.uid()));
+
 -- Face vectors are biometric data. Browser roles receive no table access;
 -- only the authenticated Python service uses the server-only service key.
 revoke all on public.face_profiles from public, anon, authenticated;
+revoke all on public.face_system_settings from public, anon, authenticated;
+revoke all on public.face_model_benchmark_runs from public, anon, authenticated;
 revoke all on public.notifications from public, anon;
+revoke all on public.recognition_history from public, anon, authenticated;
 revoke all on public.users from anon;
 revoke update on public.users from authenticated;
 grant usage on schema public to authenticated;
@@ -229,8 +317,9 @@ grant select, insert, delete on public.users to authenticated;
 grant update (name) on public.users to authenticated;
 grant select, insert, delete on public.notifications to authenticated;
 grant update (read_at) on public.notifications to authenticated;
+grant select, insert, delete on public.recognition_history to authenticated;
 grant usage, select on sequence public.users_id_seq to authenticated;
-grant all on public.users, public.face_profiles to service_role;
+grant all on public.users, public.face_profiles, public.face_system_settings, public.face_model_benchmark_runs, public.recognition_history to service_role;
 
 revoke all on function public.is_admin() from public, anon;
 grant execute on function public.is_admin() to authenticated;

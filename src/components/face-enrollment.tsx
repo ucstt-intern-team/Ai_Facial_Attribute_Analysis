@@ -155,11 +155,11 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
 
   return (
     <section className="mx-auto max-w-[1080px] space-y-5">
-      <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <div className="border-b border-slate-100 bg-gradient-to-r from-[#0c1b2d] to-[#163864] px-6 py-7 text-white sm:px-8">
           <p className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.17em] text-blue-200"><ScanFace size={15} /> Identity verification</p>
           <h2 className="mt-3 text-2xl font-semibold tracking-tight">Enroll your face profile</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100/75">Capture five guided angles in good light. Three forward-facing camera samples are aligned, checked, and combined into matching templates for two face models.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100/75">Capture five guided angles in good light. Three forward-facing camera samples are aligned, checked, and combined into templates for the active face models.</p>
         </div>
 
         <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,.9fr)]">
@@ -186,35 +186,35 @@ export default function FaceEnrollment({ enrolledAt, onEnrolled }: Props) {
               ) : (
                 <>
                   <button type="button" onClick={() => void capturePose()} disabled={busy || completeCount === poses.length} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50"><ScanFace size={15} /> Capture {currentPose?.label.toLowerCase()}</button>
-                  <button type="button" onClick={closeCamera} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><VideoOff size={14} /> Close camera</button>
-                  <button type="button" onClick={resetCapture} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"><RotateCcw size={14} /> Start over</button>
+                  <button type="button" onClick={closeCamera} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"><VideoOff size={14} /> Close camera</button>
+                  <button type="button" onClick={resetCapture} disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"><RotateCcw size={14} /> Start over</button>
                 </>
               )}
-              <button type="button" onClick={resetCapture} disabled={busy || completeCount === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"><RotateCcw size={14} /> Retake poses</button>
+              <button type="button" onClick={resetCapture} disabled={busy || completeCount === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"><RotateCcw size={14} /> Retake poses</button>
             </div>
           </div>
 
           <div className="space-y-4">
-            <div className="rounded-2xl border border-slate-200 p-4 sm:p-5">
-              <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-slate-900">Pose checklist</p><p className="mt-1 text-xs text-slate-500">Keep your face centered and unobstructed.</p></div><div className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-emerald-700">Forward {forwardSamples.length}/3</span><span className="rounded-full bg-blue-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-blue-700">{completeCount}/5 poses</span></div></div>
+            <div className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700 dark:bg-slate-900/70 sm:p-5">
+              <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Pose checklist</p><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Keep your face centered and unobstructed.</p></div><div className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Forward {forwardSamples.length}/3</span><span className="rounded-full bg-blue-50 px-2.5 py-1 font-mono text-[10px] font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">{completeCount}/5 poses</span></div></div>
               <ol className="mt-4 space-y-2">
                 {poses.map((pose, index) => {
                   const captured = Boolean(frames[pose.key]);
                   const active = cameraReady && index === poseIndex && completeCount < poses.length;
-                  return <li key={pose.key} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${active ? "border-blue-200 bg-blue-50/70" : "border-slate-100 bg-slate-50/70"}`}>
-                    <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold ${captured ? "bg-emerald-100 text-emerald-700" : active ? "bg-blue-100 text-blue-700" : "bg-white text-slate-400"}`}>{captured ? <Check size={14} /> : `0${index + 1}`}</span>
-                    <span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-slate-800">{pose.label}</span><span className="mt-0.5 block truncate text-[10px] text-slate-500">{pose.hint}</span></span>
-                    {captured && <CheckCircle2 size={15} className="shrink-0 text-emerald-600" />}
+                  return <li key={pose.key} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${active ? "border-blue-200 bg-blue-50/70 dark:border-blue-800 dark:bg-blue-950/50" : "border-slate-100 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800"}`}>
+                    <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold ${captured ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200" : active ? "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200" : "bg-white text-slate-500 dark:bg-slate-700 dark:text-slate-300"}`}>{captured ? <Check size={14} /> : `0${index + 1}`}</span>
+                    <span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">{pose.label}</span><span className="mt-0.5 block truncate text-[10px] text-slate-600 dark:text-slate-300">{pose.hint}</span></span>
+                    {captured && <CheckCircle2 size={15} className="shrink-0 text-emerald-700 dark:text-emerald-300" />}
                   </li>;
                 })}
               </ol>
               {completeCount === poses.length && <button type="button" onClick={() => void submitEnrollment()} disabled={busy} className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60">{busy ? <><LoaderCircle size={15} className="animate-spin" /> Checking poses and saving…</> : <><ShieldCheck size={15} /> Verify and save face profile</>}</button>}
             </div>
 
-            {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs leading-5 text-rose-800"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</p>}
-            {success && <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-5 text-emerald-800"><CheckCircle2 size={15} className="mt-0.5 shrink-0" />{success}</p>}
-            {enrolledAt && !success && <p className="rounded-xl border border-emerald-100 bg-emerald-50/70 px-3.5 py-3 text-xs leading-5 text-emerald-800">A face profile is already enrolled. Completing this flow replaces its saved embedding.</p>}
-            <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] leading-5 text-slate-500">Camera frames are processed in memory and are not saved as images. The service stores two face-template vectors based on three forward samples. Face sign-in asks you to blink during a short camera capture to check that the eyes move.</p>
+            {error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs leading-5 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</p>}
+            {success && <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-5 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"><CheckCircle2 size={15} className="mt-0.5 shrink-0" />{success}</p>}
+            {enrolledAt && !success && <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-3 text-xs leading-5 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">A face profile is already enrolled. Completing this flow replaces its saved embedding.</p>}
+            <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] leading-5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Camera frames are processed in memory and are not saved as images. The service stores one template vector per active face model, built from three forward samples. Face sign-in asks you to blink during a short camera capture as a basic movement check.</p>
           </div>
         </div>
       </div>

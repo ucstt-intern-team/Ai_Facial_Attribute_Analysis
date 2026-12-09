@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, Camera, CheckCircle2, LoaderCircle, Mail, RotateCcw, ScanFace, VideoOff } from "lucide-react";
 import FaceFrameGuide from "@/components/face-frame-guide";
 import { createClient } from "@/lib/supabase/client";
+import { startLoginExpiry } from "@/lib/login-type";
 import { EMAIL_HTML_PATTERN, EMAIL_PATTERN } from "@/lib/auth-validation";
 
 const FRAME_CAPTURE_COUNT = 24;
@@ -132,6 +133,7 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
         type: "magiclink",
       });
       if (sessionError) throw new Error("Face matched, but Supabase could not complete sign-in. Try your password instead.");
+      if (sessionData.session) startLoginExpiry();
       if (sessionData.user) {
         try {
           const { error: notificationError } = await supabase.from("notifications").insert({

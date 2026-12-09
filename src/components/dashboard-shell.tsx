@@ -42,10 +42,10 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
 ];
 
 const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "My workspace", icon: LayoutDashboard },
-  { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "search", label: "Recognition", icon: PresentationIcon },
   { id: "face", label: "Face enrollment", icon: ScanFace },
-  { id: "setting", label: "Setting", icon: SettingsIcon },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "about", label: "About us", icon: Info },
 ];
 
