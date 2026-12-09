@@ -2,7 +2,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-
 import {
   Activity,
   AlertCircle,
@@ -11,79 +10,43 @@ import {
   CheckCircle2,
   ImagePlus,
   LoaderCircle,
-  RefreshCw,
   ScanFace,
   Sparkles,
-  TrendingUp,
   Upload,
   X,
 } from "lucide-react";
 
-type EmotionResult = {
-  success: boolean;
-  age: number;
+type FaceResult = {
+  face_index: number;
+  age: number | null;
   dominant_emotion: string;
   emotions: Record<string, number>;
-  face_confidence: number;
+  bounding_box: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  face_confidence: number | null;
+  gender: string | null;
+  race_ethnicity: string | null;
+  profile_data_source: string;
 };
 
-const emotionList = [
-  {
-    key: "happy",
-    label: "Happy",
-    emoji: "😊",
-    color: "bg-amber-400",
-    bg: "bg-amber-50",
-    text: "text-amber-700",
-  },
-  {
-    key: "sad",
-    label: "Sad",
-    emoji: "😢",
-    color: "bg-blue-400",
-    bg: "bg-blue-50",
-    text: "text-blue-700",
-  },
-  {
-    key: "angry",
-    label: "Angry",
-    emoji: "😠",
-    color: "bg-rose-500",
-    bg: "bg-rose-50",
-    text: "text-rose-700",
-  },
-  {
-    key: "fear",
-    label: "Fear",
-    emoji: "😨",
-    color: "bg-purple-400",
-    bg: "bg-purple-50",
-    text: "text-purple-700",
-  },
-  {
-    key: "surprise",
-    label: "Surprise",
-    emoji: "😲",
-    color: "bg-orange-400",
-    bg: "bg-orange-50",
-    text: "text-orange-700",
-  },
-  {
-    key: "disgust",
-    label: "Disgust",
-    emoji: "🤢",
-    color: "bg-green-500",
-    bg: "bg-green-50",
-    text: "text-green-700",
-  },
-  {
-    key: "neutral",
-    label: "Neutral",
-    emoji: "😐",
-    color: "bg-slate-400",
-    bg: "bg-slate-100",
-    text: "text-slate-700",
-  },
+type EmotionResult = {
+  success: boolean;
+  face_count: number;
+  faces: FaceResult[];
+};
+
+const emotions = [
+  { key: "happy", label: "Happy", emoji: "😊", color: "bg-amber-400" },
+  { key: "sad", label: "Sad", emoji: "😢", color: "bg-blue-400" },
+  { key: "angry", label: "Angry", emoji: "😠", color: "bg-rose-500" },
+  { key: "fear", label: "Fear", emoji: "😨", color: "bg-purple-400" },
+  { key: "surprise", label: "Surprise", emoji: "😲", color: "bg-orange-400" },
+  { key: "disgust", label: "Disgust", emoji: "🤢", color: "bg-green-500" },
+  { key: "neutral", label: "Neutral", emoji: "😐", color: "bg-slate-400" },
 ];
 
 export default function FaceRecognization() {
@@ -93,62 +56,48 @@ export default function FaceRecognization() {
 
   const [cameraReady, setCameraReady] = useState(false);
   const [loading, setLoading] = useState(false);
-
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
-
   const [result, setResult] = useState<EmotionResult | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Generate uploaded image preview
+  const [profiles, setProfiles] = useState<
+    Record<number, { gender: string; race_ethnicity: string }>
+  >({});
+
   useEffect(() => {
     if (!selectedImage) {
       setImagePreview("");
       return;
     }
 
-    const imageUrl = URL.createObjectURL(selectedImage);
+    const url = URL.createObjectURL(selectedImage);
+    setImagePreview(url);
 
-    setImagePreview(imageUrl);
-
-    return () => {
-      URL.revokeObjectURL(imageUrl);
-    };
+    return () => URL.revokeObjectURL(url);
   }, [selectedImage]);
 
-  // Attach camera stream
   useEffect(() => {
-    if (!cameraReady || !videoRef.current || !streamRef.current) {
-      return;
+    if (cameraReady && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {
+        setError("Unable to play camera preview.");
+      });
     }
-
-    videoRef.current.srcObject = streamRef.current;
-
-    videoRef.current.play().catch(() => {
-      setError("Unable to play camera preview. Please try again.");
-    });
   }, [cameraReady]);
 
-  // Stop camera when component unmounts
   useEffect(() => {
     return () => {
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
-  // Start camera
   async function startCamera() {
     setError("");
     setSuccess("");
 
     try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error(
-          "Camera is unavailable. Please use localhost or HTTPS."
-        );
-      }
-
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
@@ -159,22 +108,15 @@ export default function FaceRecognization() {
       });
 
       streamRef.current?.getTracks().forEach((track) => track.stop());
-
       streamRef.current = stream;
       setCameraReady(true);
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Could not start the camera."
-      );
+    } catch {
+      setError("Could not start camera. Please check camera permissions.");
     }
   }
 
-  // Stop camera
   function stopCamera() {
     streamRef.current?.getTracks().forEach((track) => track.stop());
-
     streamRef.current = null;
 
     if (videoRef.current) {
@@ -184,43 +126,32 @@ export default function FaceRecognization() {
     setCameraReady(false);
   }
 
-  // Capture camera frame
   async function captureFrame(): Promise<Blob> {
     const video = videoRef.current;
 
-    if (
-      !video ||
-      video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
-      !video.videoWidth
-    ) {
-      throw new Error("Camera preview is not ready. Please wait.");
+    if (!video || !video.videoWidth) {
+      throw new Error("Camera preview is not ready.");
     }
 
     const canvas = document.createElement("canvas");
-
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
     const context = canvas.getContext("2d");
 
     if (!context) {
-      throw new Error("Could not capture camera image.");
+      throw new Error("Could not capture image.");
     }
 
-    // Mirror captured image
     context.translate(canvas.width, 0);
     context.scale(-1, 1);
-
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    context.drawImage(video, 0, 0);
 
     return new Promise((resolve, reject) => {
       canvas.toBlob(
         (blob) => {
-          if (blob) {
-            resolve(blob);
-          } else {
-            reject(new Error("Could not encode camera image."));
-          }
+          if (blob) resolve(blob);
+          else reject(new Error("Could not encode image."));
         },
         "image/jpeg",
         0.9
@@ -228,32 +159,28 @@ export default function FaceRecognization() {
     });
   }
 
-  // Handle uploaded image
   function handleImageChange(file: File | null) {
     if (!file) return;
 
     setError("");
     setSuccess("");
     setResult(null);
+    setProfiles({});
 
     if (!file.type.startsWith("image/")) {
-      setError("Please select a valid image file.");
+      setError("Please select a valid image.");
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      setError("Image size must be less than 10MB.");
+      setError("Image must be less than 10MB.");
       return;
     }
 
     setSelectedImage(file);
   }
 
-  // Shared emotion analysis function
-  async function runEmotionAnalysis(
-    getImage: () => Promise<Blob>,
-    filename: string
-  ) {
+  async function runAnalysis(image: Blob, filename: string) {
     if (loading) return;
 
     setLoading(true);
@@ -262,10 +189,7 @@ export default function FaceRecognization() {
     setResult(null);
 
     try {
-      const image = await getImage();
-
       const formData = new FormData();
-
       formData.append("file", image, filename);
 
       const response = await fetch("/api/face/emotion", {
@@ -273,60 +197,125 @@ export default function FaceRecognization() {
         body: formData,
       });
 
-      const data = await response.json().catch(() => ({}));
+      const data = await response.json();
 
       if (!response.ok) {
         throw new Error(
-          data.error || data.detail || "Emotion analysis failed."
+          data.error || data.detail || "Face analysis failed."
         );
       }
 
       if (
         !data.success ||
-        !data.emotions ||
-        !data.dominant_emotion
+        !Array.isArray(data.faces) ||
+        typeof data.face_count !== "number"
       ) {
-        throw new Error("Invalid emotion analysis response.");
+        throw new Error("Invalid multiple-face API response.");
       }
 
-      setResult(data as EmotionResult);
-      setSuccess("Emotion analysis completed successfully.");
+      const detectedFaces = data.faces as FaceResult[];
+      setResult({ success: true, face_count: detectedFaces.length, faces: detectedFaces });
+      setProfiles({});
+      setSuccess(`Successfully detected ${detectedFaces.length} face(s).`);
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "Something went wrong during analysis."
+        cause instanceof Error ? cause.message : "Analysis failed."
       );
     } finally {
       setLoading(false);
     }
   }
 
-  // Analyze camera image
-  async function analyzeEmotion() {
-    await runEmotionAnalysis(
-      () => captureFrame(),
-      "emotion.jpg"
-    );
+  async function analyzeCamera() {
+    try {
+      const image = await captureFrame();
+      await runAnalysis(image, "camera.jpg");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Camera capture failed."
+      );
+    }
   }
 
-  // Analyze uploaded image
-  async function analyzeUploadedImage() {
+  async function analyzeUpload() {
     if (!selectedImage) {
       setError("Please upload an image first.");
       return;
     }
 
-    await runEmotionAnalysis(
-      () => Promise.resolve(selectedImage),
-      selectedImage.name
-    );
+    await runAnalysis(selectedImage, selectedImage.name);
   }
 
-  // Remove uploaded image
+  async function saveProfiles() {
+    if (!result) return;
+
+    const image = selectedImage ?? await captureFrame();
+
+    setLoading(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const formData = new FormData();
+      formData.append(
+        "file",
+        image,
+        selectedImage?.name ?? "camera.jpg"
+      );
+
+      formData.append(
+        "profiles",
+        JSON.stringify(
+          result.faces.map((face) => ({
+            face_index: face.face_index,
+            gender: profiles[face.face_index]?.gender || null,
+            race_ethnicity:
+              profiles[face.face_index]?.race_ethnicity || null,
+          }))
+        )
+      );
+
+      const response = await fetch("/api/face/emotion", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success || !Array.isArray(data.faces)) {
+        throw new Error(data.error || data.detail || "Profile update failed.");
+      }
+
+      setResult(data as EmotionResult);
+      setSuccess("Profile information applied successfully.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Profile update failed."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function updateProfile(
+    index: number,
+    field: "gender" | "race_ethnicity",
+    value: string
+  ) {
+    setProfiles((previous) => ({
+      ...previous,
+      [index]: {
+        gender: previous[index]?.gender ?? "",
+        race_ethnicity: previous[index]?.race_ethnicity ?? "",
+        [field]: value,
+      },
+    }));
+  }
+
   function removeImage() {
     setSelectedImage(null);
     setResult(null);
+    setProfiles({});
     setError("");
     setSuccess("");
 
@@ -335,475 +324,326 @@ export default function FaceRecognization() {
     }
   }
 
-  const dominant = result?.dominant_emotion.toLowerCase();
-
-  const dominantStyle = emotionList.find(
-    (emotion) => emotion.key === dominant
-  );
-
   return (
     <section className="mx-auto max-w-[1200px] space-y-6">
-
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-
-        <div className="flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2">
-          <span className="size-2 rounded-full bg-emerald-500" />
-          <span className="text-xs font-semibold text-emerald-700">
-            DeepFace Powered
-          </span>
-        </div>
-
+      <div className="flex items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 w-fit">
+        <span className="size-2 rounded-full bg-emerald-500" />
+        <span className="text-xs font-semibold text-emerald-700">
+          DeepFace Powered · Multi-Face Analysis
+        </span>
       </div>
 
-      {/* Main Content */}
       <div className="grid gap-6 lg:grid-cols-[1.05fr_.95fr]">
-
-        {/* Camera and Upload Card */}
+        {/* Camera and Upload */}
         <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-
-            <div className="flex items-center gap-2">
+          <div className="border-b border-slate-100 px-5 py-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-800">
               <Camera size={18} className="text-blue-600" />
-              <h2 className="text-sm font-bold text-slate-800">
-                Camera Preview
-              </h2>
-            </div>
-
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Live Capture
-            </span>
-
+              Camera Preview
+            </h2>
           </div>
 
           <div className="p-4 sm:p-5">
-
-            {/* Camera Preview */}
             <div className="relative aspect-video overflow-hidden rounded-2xl bg-[#091729]">
-
               {cameraReady ? (
-                <>
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    muted
-                    playsInline
-                    className="h-full w-full -scale-x-100 object-cover"
-                  />
-
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div className="h-[75%] w-[48%] max-w-[220px] rounded-[48%] border-2 border-dashed border-blue-300/80 shadow-[0_0_30px_rgba(59,130,246,0.2)]" />
-                  </div>
-
-                  <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur">
-                    <span className="size-2 animate-pulse rounded-full bg-emerald-400" />
-                    CAMERA ACTIVE
-                  </div>
-                </>
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className="h-full w-full -scale-x-100 object-cover"
+                />
               ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center text-white">
-
-                  <div className="flex size-16 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
-                    <CameraOff size={27} className="text-blue-200" />
-                  </div>
-
-                  <p className="mt-4 text-sm font-semibold">
-                    Camera is not connected
-                  </p>
-
-                  <p className="mt-2 text-xs text-slate-400">
-                    Start your camera to analyze facial expressions.
-                  </p>
-
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-white">
+                  <CameraOff size={32} className="text-blue-200" />
+                  <p className="mt-3 text-sm">Camera is not connected</p>
                 </div>
               )}
-
             </div>
 
-            {/* Camera Controls */}
-            <div className="mt-4 flex flex-wrap gap-2">
-
+            <div className="mt-4 flex gap-2">
               {!cameraReady ? (
                 <button
-                  type="button"
                   onClick={() => void startCamera()}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition hover:bg-blue-800"
+                  className="h-11 flex-1 rounded-xl bg-blue-700 text-xs font-bold text-white"
                 >
-                  <Camera size={16} />
+                  <Camera size={15} className="mr-2 inline" />
                   Start Camera
                 </button>
               ) : (
                 <>
                   <button
-                    type="button"
-                    onClick={() => void analyzeEmotion()}
+                    onClick={() => void analyzeCamera()}
                     disabled={loading}
-                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-50"
+                    className="h-11 flex-1 rounded-xl bg-blue-700 text-xs font-bold text-white disabled:opacity-50"
                   >
-                    {loading ? (
-                      <>
-                        <LoaderCircle size={16} className="animate-spin" />
-                        Analyzing...
-                      </>
-                    ) : (
-                      <>
-                        <ScanFace size={16} />
-                        Analyze Emotion
-                      </>
-                    )}
+                    {loading ? "Analyzing..." : "Analyze Faces"}
                   </button>
-
                   <button
-                    type="button"
                     onClick={stopCamera}
                     disabled={loading}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+                    className="rounded-xl border px-4 text-xs"
                   >
-                    <CameraOff size={15} />
                     Stop
                   </button>
                 </>
               )}
-
             </div>
 
-            {/* Image Upload Section */}
             <div className="mt-6 border-t border-slate-100 pt-5">
+              <h3 className="flex items-center gap-2 text-sm font-bold">
+                <ImagePlus size={18} className="text-blue-600" />
+                Upload an Image
+              </h3>
 
-              <div className="mb-3">
-                <div className="flex items-center gap-2">
-                  <ImagePlus size={18} className="text-blue-600" />
-                  <h3 className="text-sm font-bold text-slate-800">
-                    Upload an Image
-                  </h3>
-                </div>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  Select an image from your device for emotion analysis.
-                </p>
-              </div>
-
-              {/* File Input */}
               <input
                 ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                id="emotion-image-upload"
+                className="mt-3 block w-full text-xs"
                 onChange={(e) =>
                   handleImageChange(e.target.files?.[0] ?? null)
                 }
               />
 
-              {!imagePreview ? (
-                <label
-                  htmlFor="emotion-image-upload"
-                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-6 text-center transition hover:border-blue-400 hover:bg-blue-50"
-                >
-                  <div className="flex size-12 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
-                    <Upload size={23} />
-                  </div>
-
-                  <p className="mt-3 text-sm font-semibold text-slate-700">
-                    Click to upload image
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    JPG, PNG, WEBP (Maximum 10MB)
-                  </p>
-                </label>
-              ) : (
-                <div className="space-y-3">
-
-                  {/* Image Preview */}
-                  <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-
-                    <img
-                      src={imagePreview}
-                      alt="Uploaded face preview"
-                      className="max-h-[280px] w-full object-contain"
-                    />
-
+              {imagePreview && (
+                <div className="mt-4 space-y-3">
+                  <img
+                    src={imagePreview}
+                    alt="Uploaded image"
+                    className="max-h-[280px] w-full rounded-xl object-contain"
+                  />
+                  <div className="flex gap-2">
                     <button
-                      type="button"
+                      onClick={() => void analyzeUpload()}
+                      disabled={loading}
+                      className="h-11 flex-1 rounded-xl bg-blue-700 text-xs font-bold text-white disabled:opacity-50"
+                    >
+                      {loading ? "Analyzing..." : "Analyze Image"}
+                    </button>
+                    <button
                       onClick={removeImage}
                       disabled={loading}
+                      className="rounded-xl border px-4"
                       aria-label="Remove image"
-                      className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 disabled:opacity-50"
                     >
                       <X size={16} />
                     </button>
-
                   </div>
-
-                  <p className="truncate text-xs font-medium text-slate-600">
-                    Selected: {selectedImage?.name}
-                  </p>
-
-                  <div className="flex gap-2">
-
-                    <button
-                      type="button"
-                      onClick={() => void analyzeUploadedImage()}
-                      disabled={loading}
-                      className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition hover:bg-blue-800 disabled:cursor-wait disabled:opacity-50"
-                    >
-                      {loading ? (
-                        <>
-                          <LoaderCircle size={16} className="animate-spin" />
-                          Analyzing...
-                        </>
-                      ) : (
-                        <>
-                          <ScanFace size={16} />
-                          Analyze Image
-                        </>
-                      )}
-                    </button>
-
-                    <label
-                      htmlFor="emotion-image-upload"
-                      className={`inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 ${
-                        loading ? "pointer-events-none opacity-50" : ""
-                      }`}
-                    >
-                      <Upload size={15} />
-                      Change
-                    </label>
-
-                  </div>
-
                 </div>
               )}
-
             </div>
-
-            {/* Information */}
-            <div className="mt-4 flex items-start gap-2 rounded-xl bg-blue-50 px-3.5 py-3">
-              <Activity size={16} className="mt-0.5 shrink-0 text-blue-600" />
-              <p className="text-[11px] leading-5 text-blue-800">
-                Keep your face centered, look toward the camera,
-                or upload a clear face image with sufficient lighting.
-              </p>
-            </div>
-
           </div>
         </div>
 
         {/* Results */}
         <div className="space-y-5">
-
-          {/* Dominant Emotion */}
-          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-
-            <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4">
-              <TrendingUp size={18} className="text-blue-600" />
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-5 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-800">
                 Analysis Results
               </h2>
-            </div>
-
-            <div className="p-5">
-
-              {result && dominantStyle ? (
-                <div className={`rounded-2xl ${dominantStyle.bg} p-6 text-center`}>
-
-                  <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
-                    Dominant Emotion
-                  </p>
-
-                  <div className="my-3 text-6xl">
-                    {dominantStyle.emoji}
-                  </div>
-
-                  <h3 className="text-2xl font-bold capitalize text-slate-900">
-                    {dominant}
-                  </h3>
-
-                  <p className={`mt-1 text-xs font-medium ${dominantStyle.text}`}>
-                    Highest estimated emotion score
-                  </p>
-
-                  <div className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full bg-white/80 px-4 py-2">
-                    <CheckCircle2 size={14} className="text-emerald-600" />
-
-                    <span className="text-xs font-bold text-slate-700">
-                      {result.emotions[dominant!]?.toFixed(2)}%
-                    </span>
-                  </div>
-
-                </div>
-              ) : (
-                <div className="flex min-h-[215px] flex-col items-center justify-center rounded-2xl bg-slate-50 text-center">
-
-                  <div className="flex size-14 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
-                    <ScanFace size={25} />
-                  </div>
-
-                  <p className="mt-4 text-sm font-bold text-slate-700">
-                    No analysis yet
-                  </p>
-
-                  <p className="mt-1 max-w-[230px] text-xs leading-5 text-slate-400">
-                    Start your camera or upload an image to see results.
-                  </p>
-
-                </div>
+              {result && (
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                  {result.faces.length} Faces
+                </span>
               )}
-
             </div>
-          </div>
 
-          {/* Emotion Breakdown */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-bold text-slate-800">
-                  Emotion Breakdown
-                </h2>
-
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Seven estimated emotion scores
+            {!result ? (
+              <div className="flex min-h-[200px] flex-col items-center justify-center rounded-2xl bg-slate-50 text-center">
+                <ScanFace size={32} className="text-blue-500" />
+                <p className="mt-3 text-sm font-bold text-slate-700">
+                  No analysis yet
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Capture or upload an image.
                 </p>
               </div>
+            ) : result.faces.length === 0 ? (
+              <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-700">
+                No faces were detected.
+              </p>
+            ) : (
+              <div className="space-y-5">
+                {result.faces.map((face) => {
+                  const dominant = emotions.find(
+                    (item) =>
+                      item.key === face.dominant_emotion.toLowerCase()
+                  );
 
-              <Activity size={19} className="text-blue-500" />
-            </div>
-
-            <div className="space-y-4">
-
-              {emotionList.map((emotion) => {
-                const score = result?.emotions[emotion.key] ?? 0;
-
-                return (
-                  <div key={emotion.key}>
-
-                    <div className="mb-1.5 flex items-center justify-between">
-
-                      <div className="flex items-center gap-2">
-                        <span className="text-lg">
-                          {emotion.emoji}
-                        </span>
-
-                        <span className="text-xs font-semibold text-slate-700">
-                          {emotion.label}
+                  return (
+                    <div
+                      key={face.face_index}
+                      className="space-y-4 rounded-2xl border border-slate-200 p-4"
+                    >
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-bold text-slate-800">
+                          Face {face.face_index + 1}
+                        </h3>
+                        <span className="text-xs text-slate-500">
+                          {face.face_confidence == null
+                            ? "Confidence unavailable"
+                            : `${(face.face_confidence * 100).toFixed(1)}% confidence`}
                         </span>
                       </div>
 
-                      <span className="font-mono text-xs font-bold text-slate-600">
-                        {result ? `${score.toFixed(2)}%` : "--"}
-                      </span>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-xl bg-blue-50 p-3">
+                          <p className="text-xs text-slate-500">Estimated Age</p>
+                          <p className="mt-1 text-xl font-bold text-blue-700">
+                            {face.age ?? "Unavailable"}
+                          </p>
+                        </div>
 
+                        <div className="rounded-xl bg-amber-50 p-3">
+                          <p className="text-xs text-slate-500">
+                            Dominant Emotion
+                          </p>
+                          <p className="mt-1 font-bold text-amber-700">
+                            {dominant?.emoji ?? "🙂"}{" "}
+                            {face.dominant_emotion}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <h4 className="mb-2 text-xs font-bold text-slate-700">
+                          Emotion Breakdown
+                        </h4>
+                        <div className="space-y-3">
+                          {emotions.map((emotion) => {
+                            const score = face.emotions[emotion.key] ?? 0;
+
+                            return (
+                              <div key={emotion.key}>
+                                <div className="mb-1 flex justify-between text-xs">
+                                  <span>
+                                    {emotion.emoji} {emotion.label}
+                                  </span>
+                                  <span className="font-semibold">
+                                    {score.toFixed(2)}%
+                                  </span>
+                                </div>
+                                <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                                  <div
+                                    className={`h-full rounded-full ${emotion.color}`}
+                                    style={{
+                                      width: `${Math.min(100, Math.max(0, score))}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-slate-50 p-3">
+                        <h4 className="mb-2 text-xs font-bold text-slate-700">
+                          Bounding Box
+                        </h4>
+                        <p className="text-xs text-slate-600">
+                          X: {face.bounding_box.x} · Y: {face.bounding_box.y}
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          Width: {face.bounding_box.width} · Height:{" "}
+                          {face.bounding_box.height}
+                        </p>
+                      </div>
+
+                      <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+                        <h4 className="text-xs font-bold text-slate-700">
+                          Profile Information
+                        </h4>
+
+                        <label className="block text-xs font-medium text-slate-600">
+                          Gender (self-reported)
+                          <select
+                            value={profiles[face.face_index]?.gender ?? face.gender ?? ""}
+                            onChange={(e) =>
+                              updateProfile(face.face_index, "gender", e.target.value)
+                            }
+                            className="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3"
+                          >
+                            <option value="">Not provided</option>
+                            <option value="Female">Female</option>
+                            <option value="Male">Male</option>
+                            <option value="Non-binary">Non-binary</option>
+                            <option value="Prefer not to say">Prefer not to say</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </label>
+
+                        <label className="block text-xs font-medium text-slate-600">
+                          Race / Ethnicity (self-reported)
+                          <input
+                            value={
+                              profiles[face.face_index]?.race_ethnicity ??
+                              face.race_ethnicity ??
+                              ""
+                            }
+                            onChange={(e) =>
+                              updateProfile(
+                                face.face_index,
+                                "race_ethnicity",
+                                e.target.value
+                              )
+                            }
+                            placeholder="Enter user-provided information"
+                            className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3"
+                          />
+                        </label>
+                      </div>
                     </div>
+                  );
+                })}
 
-                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full ${emotion.color} transition-all duration-700`}
-                        style={{
-                          width: `${Math.min(100, Math.max(0, score))}%`,
-                        }}
-                      />
-                    </div>
-
-                  </div>
-                );
-              })}
-
-            </div>
-          </div>
-
-          {/* Face Confidence */}
-          {result && (
-            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-
-              <div>
-                <p className="text-xs font-semibold text-slate-700">
-                  Face Detection Confidence
-                </p>
-
-                <p className="mt-1 text-[10px] text-slate-400">
-                  Confidence of face detection
-                </p>
+                <button
+                  onClick={() => void saveProfiles()}
+                  disabled={loading}
+                  className="h-11 w-full rounded-xl bg-blue-700 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {loading ? "Saving..." : "Apply Profile Information"}
+                </button>
               </div>
-
-              <span className="text-xl font-bold text-blue-600">
-                {result.face_confidence.toFixed(2)}%
-              </span>
-
-            </div>
-          )}
-
-          {/* Analyze Again */}
-          {result && cameraReady && (
-            <button
-              type="button"
-              onClick={() => void analyzeEmotion()}
-              disabled={loading}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
-            >
-              <RefreshCw size={15} />
-              Analyze Again
-            </button>
-          )}
-
-          {result && selectedImage && (
-            <button
-              type="button"
-              onClick={() => void analyzeUploadedImage()}
-              disabled={loading}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
-            >
-              <RefreshCw size={15} />
-              Analyze Uploaded Image Again
-            </button>
-          )}
-
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Error */}
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs leading-5 text-rose-700"
+          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700"
         >
-          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <AlertCircle size={16} />
           {error}
         </div>
       )}
 
-      {/* Success */}
       {success && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-700"
+          className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-700"
         >
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+          <CheckCircle2 size={16} />
           {success}
         </div>
       )}
 
-      {/* Information */}
-      <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
-
-        <div className="flex items-center gap-2">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
           <Sparkles size={16} className="text-blue-500" />
-          <p className="text-xs font-bold text-slate-700">
-            Powered by DeepFace
-          </p>
+          DeepFace Multiple-Face Analysis
         </div>
-
-        <p className="mt-2 text-[11px] leading-5 text-slate-500">
-          Emotion scores are AI-estimated facial expression patterns.
-          They do not necessarily represent a person's actual feelings.
-          Camera images and uploaded images are processed for analysis
-          and are not saved by this component.
+        <p className="mt-2 text-xs leading-5 text-slate-500">
+          Age and emotion are AI estimates, not verified personal attributes.
+          Gender and race/ethnicity are supplied profile information and are
+          not inferred from facial appearance. Emotion estimates do not
+          necessarily represent a person's actual feelings.
         </p>
-
       </div>
-
     </section>
   );
 }

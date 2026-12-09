@@ -465,81 +465,269 @@ def verify_face_login(
     return {"verified": True, "auth_user_id": auth_user_id}
 
 
+
+
+def _face_iou(box_a: dict[str, int], box_b: dict[str, int]) -> float:
+    ax1, ay1 = box_a["x"], box_a["y"]
+    ax2, ay2 = ax1 + box_a["w"], ay1 + box_a["h"]
+    bx1, by1 = box_b["x"], box_b["y"]
+    bx2, by2 = bx1 + box_b["w"], by1 + box_b["h"]
+
+    intersection_w = max(0, min(ax2, bx2) - max(ax1, bx1))
+    intersection_h = max(0, min(ay2, by2) - max(ay1, by1))
+    intersection = intersection_w * intersection_h
+    area_a = max(0, box_a["w"]) * max(0, box_a["h"])
+    area_b = max(0, box_b["w"]) * max(0, box_b["h"])
+    union = area_a + area_b - intersection
+    return intersection / union if union else 0.0
+
+
+def _image_tiles(image: np.ndarray) -> list[tuple[np.ndarray, int, int]]:
+    """
+    Return the original image plus overlapping crops.
+    The crops help detect smaller faces in group photos.
+    Each tuple is (image_crop, x_offset, y_offset).
+    """
+    height, width = image.shape[:2]
+    tiles: list[tuple[np.ndarray, int, int]] = [(image, 0, 0)]
+
+    # Use a 2x2 overlapping grid only for reasonably large images.
+    if width < 800 or height < 600:
+        return tiles
+
+    tile_w = max(400, int(width * 0.62))
+    tile_h = max(350, int(height * 0.62))
+    x_positions = sorted({0, max(0, width - tile_w)})
+    y_positions = sorted({0, max(0, height - tile_h)})
+
+    for y in y_positions:
+        for x in x_positions:
+            crop = image[y:min(height, y + tile_h), x:min(width, x + tile_w)]
+            if crop.size and (x != 0 or y != 0 or crop.shape[:2] != image.shape[:2]):
+                tiles.append((crop, x, y))
+
+    return tiles
+
+
+def _detect_faces_with_multi_pass(image: np.ndarray) -> list[dict[str, Any]]:
+    """
+    Detect on the full image and overlapping crops, then merge duplicate boxes.
+    This improves group-photo recall but cannot guarantee every face is found.
+    """
+    candidates: list[dict[str, Any]] = []
+    tiles = _image_tiles(image)
+
+    # Run every available backend on the full image. Do not stop after the
+    # first backend succeeds, because another backend may find missed faces.
+    passes: list[tuple[np.ndarray, int, int, str]] = []
+    for tile_index, (tile, offset_x, offset_y) in enumerate(tiles):
+        if tile_index == 0:
+            backends = ("retinaface", "mediapipe", "opencv")
+        else:
+            # RetinaFace is the primary tiled detector; other backends are
+            # used on the full frame above to limit processing time.
+            backends = ("retinaface",)
+        for backend in backends:
+            passes.append((tile, offset_x, offset_y, backend))
+
+    for tile, offset_x, offset_y, backend in passes:
+        try:
+            detected = DeepFace.analyze(
+                img_path=tile,
+                actions=["age", "emotion"],
+                detector_backend=backend,
+                enforce_detection=True,
+                align=True,
+                silent=True,
+            )
+            if isinstance(detected, dict):
+                detected = [detected]
+
+            for item in detected or []:
+                region = item.get("region") or {}
+                local_x = int(region.get("x", 0))
+                local_y = int(region.get("y", 0))
+                box = {
+                    "x": max(0, local_x + offset_x),
+                    "y": max(0, local_y + offset_y),
+                    "w": max(0, int(region.get("w", 0))),
+                    "h": max(0, int(region.get("h", 0))),
+                }
+                if box["w"] < 12 or box["h"] < 12:
+                    continue
+
+                item_copy = dict(item)
+                item_copy["region"] = box
+                raw_confidence = item.get("face_confidence")
+                try:
+                    confidence = float(raw_confidence)
+                    if not math.isfinite(confidence):
+                        confidence = 0.0
+                except (TypeError, ValueError):
+                    confidence = 0.0
+
+                candidates.append({
+                    "data": item_copy,
+                    "box": box,
+                    "confidence": confidence,
+                    "backend": backend,
+                })
+
+        except Exception as error:
+            logger.warning(
+                "Face detection pass failed (backend=%s, offset=%s,%s): %s",
+                backend, offset_x, offset_y, str(error)
+            )
+
+    # Non-maximum suppression: keep the stronger detection for overlapping
+    # boxes that represent the same face.
+    candidates.sort(key=lambda entry: entry["confidence"], reverse=True)
+    unique: list[dict[str, Any]] = []
+    for candidate in candidates:
+        if any(_face_iou(candidate["box"], existing["box"]) >= 0.40 for existing in unique):
+            continue
+        unique.append(candidate)
+
+    # Stable visual order: top-to-bottom, then left-to-right.
+    unique.sort(key=lambda entry: (
+        entry["box"]["y"] + entry["box"]["h"] / 2,
+        entry["box"]["x"] + entry["box"]["w"] / 2,
+    ))
+    return [entry["data"] for entry in unique]
+
+
 @app.post("/emotion/analyze")
-async def analyze_emotion(file: UploadFile = File(...)):
+async def analyze_emotion(
+    file: UploadFile = File(...),
+    profiles: str | None = Form(default=None),
+):
+    """
+    Analyze multiple faces in one image.
 
+    Age and emotion are AI estimates.
+    Gender and race/ethnicity are supplied profile information only.
+    """
     try:
-        # Read uploaded image
-        contents = await file.read()
+        if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise HTTPException(status_code=415, detail="Upload a JPEG, PNG, or WebP image.")
 
+        contents = await file.read(10 * 1024 * 1024 + 1)
         if not contents:
-            raise HTTPException(
-                status_code=400,
-                detail="Uploaded image is empty."
-            )
-
+            raise HTTPException(status_code=400, detail="Uploaded image is empty.")
         if len(contents) > 10 * 1024 * 1024:
-            raise HTTPException(
-                status_code=413,
-                detail="Image size is too large."
-            )
+            raise HTTPException(status_code=413, detail="Image size is too large. Maximum is 10 MB.")
 
-        # Convert bytes to OpenCV image
-        image_array = np.frombuffer(
-            contents,
-            dtype=np.uint8
-        )
-
-        image = cv2.imdecode(
-            image_array,
-            cv2.IMREAD_COLOR
-        )
-
+        image = cv2.imdecode(np.frombuffer(contents, dtype=np.uint8), cv2.IMREAD_COLOR)
         if image is None:
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid image file."
-            )
+            raise HTTPException(status_code=400, detail="Invalid image file.")
 
-        # DeepFace emotion analysis
-        results = DeepFace.analyze(
-            img_path=image,
-            actions=["age", "emotion"],
-            enforce_detection=True,
-            detector_backend="opencv",
-            silent=True
-        )
+        height, width = image.shape[:2]
+        if width < 64 or height < 64:
+            raise HTTPException(status_code=422, detail="Image resolution is too small for face analysis.")
 
+        profile_by_index: dict[int, dict[str, Any]] = {}
+        if profiles and profiles.strip():
+            try:
+                submitted_profiles = json.loads(profiles)
+            except json.JSONDecodeError as error:
+                raise HTTPException(status_code=400, detail="Invalid profiles JSON.") from error
+
+            if not isinstance(submitted_profiles, list):
+                raise HTTPException(status_code=400, detail="Profiles must be a JSON array.")
+
+            for profile in submitted_profiles:
+                if not isinstance(profile, dict):
+                    raise HTTPException(status_code=400, detail="Each profile must be an object.")
+                face_index = profile.get("face_index")
+                if not isinstance(face_index, int) or isinstance(face_index, bool) or face_index < 0:
+                    raise HTTPException(status_code=400, detail="Each profile needs a valid face_index.")
+
+                gender = profile.get("gender")
+                race_ethnicity = profile.get("race_ethnicity")
+                if gender is not None and not isinstance(gender, str):
+                    raise HTTPException(status_code=400, detail="Gender must be a string or null.")
+                if race_ethnicity is not None and not isinstance(race_ethnicity, str):
+                    raise HTTPException(status_code=400, detail="Race/ethnicity must be a string or null.")
+                if (isinstance(gender, str) and len(gender) > 100) or (
+                    isinstance(race_ethnicity, str) and len(race_ethnicity) > 150
+                ):
+                    raise HTTPException(status_code=400, detail="Profile field is too long.")
+
+                profile_by_index[face_index] = {
+                    "gender": gender.strip() if gender and gender.strip() else None,
+                    "race_ethnicity": (
+                        race_ethnicity.strip()
+                        if race_ethnicity and race_ethnicity.strip()
+                        else None
+                    ),
+                }
+
+        results = _detect_faces_with_multi_pass(image)
         if not results:
             raise HTTPException(
-                status_code=400,
-                detail="No face detected."
+                status_code=422,
+                detail=(
+                    "No faces could be detected. Try a higher-resolution image "
+                    "with clear, front-facing faces and better lighting."
+                ),
             )
 
-        # Get the first detected face
-        face = results[0]
+        faces: list[dict[str, Any]] = []
+        for index, face in enumerate(results):
+            region = face.get("region") or {}
+            emotions = {}
+            for key, value in (face.get("emotion") or {}).items():
+                try:
+                    numeric_value = float(value)
+                    if math.isfinite(numeric_value):
+                        emotions[key] = round(numeric_value, 2)
+                except (TypeError, ValueError):
+                    continue
 
-        emotions = {
-            key: round(float(value), 2)
-            for key, value in face["emotion"].items()
-        }
+            profile = profile_by_index.get(index, {})
+            confidence = face.get("face_confidence")
+            try:
+                confidence_value = float(confidence)
+                if not math.isfinite(confidence_value):
+                    confidence_value = None
+            except (TypeError, ValueError):
+                confidence_value = None
 
-        return {
-            "success": True,
-            "age": int(round(float(face["age"]))),
-            "dominant_emotion": face["dominant_emotion"],
-            "emotions": emotions,
-            "face_confidence": round(
-                float(face["face_confidence"]), 2
-            )
-        }
+            age_value = face.get("age")
+            try:
+                age_result = int(round(float(age_value))) if age_value is not None else None
+            except (TypeError, ValueError):
+                age_result = None
+
+            faces.append({
+                "face_index": index,
+                "age": age_result,
+                "dominant_emotion": face.get("dominant_emotion") or "unknown",
+                "emotions": emotions,
+                "bounding_box": {
+                    "x": int(region.get("x", 0)),
+                    "y": int(region.get("y", 0)),
+                    "width": int(region.get("w", 0)),
+                    "height": int(region.get("h", 0)),
+                },
+                "face_confidence": (
+                    round(confidence_value, 4) if confidence_value is not None else None
+                ),
+                "gender": profile.get("gender"),
+                "race_ethnicity": profile.get("race_ethnicity"),
+                "profile_data_source": (
+                    "user_provided" if profile.get("gender") or profile.get("race_ethnicity")
+                    else "not_provided"
+                ),
+            })
+
+        return {"success": True, "face_count": len(faces), "faces": faces}
 
     except HTTPException:
         raise
-
     except Exception as error:
+        logger.exception("Multiple-face emotion analysis failed")
         raise HTTPException(
             status_code=500,
-            detail=str(error)
-        )
-
+            detail="Face analysis failed. Check the backend logs.",
+        ) from error
