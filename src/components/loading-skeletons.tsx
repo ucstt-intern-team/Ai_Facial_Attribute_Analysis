@@ -34,19 +34,19 @@ export function WorkspaceLoadingSkeleton({ activeTab }: { activeTab: AppTab }) {
   if (activeTab === "notifications" || activeTab === "users") {
     const isIdentityPage = activeTab === "users";
     return (
-      <section role="status" aria-label={isIdentityPage ? "Loading identities" : "Loading notifications"} aria-busy="true" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20">
+      <section role="status" aria-label={isIdentityPage ? "Loading identities" : "Loading notifications"} aria-busy="true" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/20">
         <span className="sr-only">Loading {isIdentityPage ? "identity registry" : "notifications"}…</span>
-        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6"><Skeleton className="h-9 w-52 rounded-xl" /><Skeleton className="h-10 w-full max-w-[250px] rounded-xl" /></div>
-        <div className="space-y-0 divide-y divide-slate-100">
+        <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 dark:border-slate-700 sm:px-6"><Skeleton className="h-9 w-52 rounded-xl bg-slate-200 dark:bg-slate-700" /><Skeleton className="h-10 w-full max-w-[250px] rounded-xl bg-slate-200 dark:bg-slate-700" /></div>
+        <div className="space-y-0 divide-y divide-slate-100 dark:divide-slate-700">
           {Array.from({ length: 6 }, (_, index) => <div key={index} className="flex items-center gap-4 px-5 py-5 sm:px-6">
-            <Skeleton className="size-9 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-3.5 w-[42%]" /><Skeleton className="h-3 w-[26%]" /></div>
-            {!isIdentityPage && <><Skeleton className="hidden h-6 w-24 rounded-full sm:block" /><Skeleton className="hidden h-3 w-20 md:block" /></>}
-            {isIdentityPage && <Skeleton className="hidden h-3 w-20 sm:block" />}
-            <Skeleton className="h-8 w-16 rounded-lg" />
+            <Skeleton className="size-9 shrink-0 rounded-full bg-slate-200 dark:bg-slate-700" />
+            <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-3.5 w-[42%] bg-slate-200 dark:bg-slate-700" /><Skeleton className="h-3 w-[26%] bg-slate-200 dark:bg-slate-700" /></div>
+            {!isIdentityPage && <><Skeleton className="hidden h-6 w-24 rounded-full bg-slate-200 dark:bg-slate-700 sm:block" /><Skeleton className="hidden h-3 w-20 bg-slate-200 dark:bg-slate-700 md:block" /></>}
+            {isIdentityPage && <Skeleton className="hidden h-3 w-20 bg-slate-200 dark:bg-slate-700 sm:block" />}
+            <Skeleton className="h-8 w-16 rounded-lg bg-slate-200 dark:bg-slate-700" />
           </div>)}
         </div>
-        <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4 sm:px-6"><Skeleton className="h-3 w-32" /><Skeleton className="h-3 w-16" /></div>
+        <div className="flex items-center justify-between border-t border-slate-100 px-5 py-4 dark:border-slate-700 sm:px-6"><Skeleton className="h-3 w-32 bg-slate-200 dark:bg-slate-700" /><Skeleton className="h-3 w-16 bg-slate-200 dark:bg-slate-700" /></div>
       </section>
     );
   }
