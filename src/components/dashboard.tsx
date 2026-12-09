@@ -4,6 +4,7 @@ import { Database, Plus } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { subDays } from "date-fns";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { AppRole, AppTab, NotificationCategory, NotificationRow, ToastMessage, UserInput, UserRow } from "@/types";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
@@ -15,14 +16,13 @@ import FaceRecognization from "@/components/face_recognization";
 import OverviewPage from "@/components/overview-page";
 import { AuthLoadingSkeleton, WorkspaceLoadingSkeleton } from "@/components/loading-skeletons";
 import { PrimaryButton, Toast } from "@/components/ui";
-import NotificationCenter from "@/components/notifications/notification-center";
 import CreateUserDialog from "@/components/users/create-user";
 import DeleteUserDialog from "@/components/users/delete-user";
 import UpdateUserDialog from "@/components/users/update-user";
 import UserList from "@/components/users/user-list";
 import { workspaceTabFromPath, workspaceTabPaths } from "@/lib/workspace-routes";
 import { clearLoginType, readLoginType, saveLoginType } from "@/lib/login-type";
-import AboutPage from "@/components/about-page";
+import { WorkspacePageProvider } from "@/components/workspace-page-context";
 
 type ActiveDialog =
   | { kind: "create-user" }
@@ -33,7 +33,7 @@ type ActiveDialog =
 const userSelect = "id,auth_user_id,name,email,role,face_enrolled_at,created_at";
 const notificationSelect = "id,user_id,category,event_type,title,message,href,read_at,created_at";
 
-export default function Dashboard() {
+export default function Dashboard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
@@ -439,6 +439,14 @@ export default function Dashboard() {
         : "";
 
   return (
+    <WorkspacePageProvider value={{
+      notifications,
+      loading: loadingData,
+      role,
+      onMarkRead: (id) => void markNotificationRead(id),
+      onMarkAllRead: () => void markAllNotificationsRead(),
+      onDelete: (id) => void deleteNotification(id),
+    }}>
     <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} avatarUrl={typeof session.user.user_metadata?.avatar_url === "string" ? session.user.user_metadata.avatar_url : null} profileBusy={profileBusy} unreadNotificationCount={visibleNotifications.filter((notification) => !notification.read_at).length} notifications={visibleNotifications} loadingNotifications={loadingData} onNavigate={navigate} onSaveProfile={saveProfile} onSignOut={signOut}>
       <main className={activeTab === "notifications" ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5" : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"}>
         {activeTab !== "overview" && activeTab !== "notifications" && <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
@@ -453,9 +461,8 @@ export default function Dashboard() {
         {loadingData && (activeTab === "overview" || activeTab === "notifications" || activeTab === "users") ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
           <>
             {activeTab === "overview" && <OverviewPage notifications={visibleNotifications} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateUser={() => setDialog({ kind: "create-user" })} onNavigateNotifications={() => navigate("notifications")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
-            {activeTab === "notifications" && <NotificationCenter notifications={notifications} loading={loadingData} role={role} onMarkRead={(id) => void markNotificationRead(id)} onMarkAllRead={() => void markAllNotificationsRead()} onDelete={(id) => void deleteNotification(id)} />}
             {activeTab === "users" && role === "admin" && <UserList users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} onSetRole={(user, nextRole) => void setUserRole(user, nextRole)} />}
-            {activeTab === "about" && <AboutPage />}
+            {(activeTab === "notifications" || activeTab === "about") && children}
             {activeTab === "face" && <FaceEnrollment enrolledAt={faceEnrolledAt} onEnrolled={(createdAt) => {
               const wasEnrolled = Boolean(faceEnrolledAt);
               setFaceEnrolledAt(createdAt);
@@ -472,5 +479,6 @@ export default function Dashboard() {
       {dialog?.kind === "delete-user" && role === "admin" && <DeleteUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void deleteUser(dialog.user)} />}
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
     </DashboardShell>
+    </WorkspacePageProvider>
   );
 }
