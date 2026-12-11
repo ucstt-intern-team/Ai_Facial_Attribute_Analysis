@@ -29,6 +29,28 @@ type FaceQuality = {
   face_area_percent: number;
 };
 
+type SkinToneColor = {
+  name: string;
+  hex: string;
+};
+
+type JewelleryRecommendation = {
+  metals: string[];
+  styles: string[];
+  gemstones: string[];
+  note?: string;
+};
+
+type SkinTone = {
+  label: string;
+  sample_hex: string | null;
+  lightness: number | null;
+  confidence: "low" | "approximate";
+  suitable_colors: SkinToneColor[];
+  jewellery?: JewelleryRecommendation | null;
+  note?: string;
+};
+
 type FaceResult = {
   face_index: number;
   age: number | null;
@@ -37,6 +59,7 @@ type FaceResult = {
   bounding_box: { x: number; y: number; width: number; height: number };
   face_confidence: number | null;
   face_quality?: FaceQuality;
+  skin_tone?: SkinTone;
 };
 
 type LivenessCheck = {
@@ -227,8 +250,16 @@ export default function FaceRecognization() {
       formData.append("file", image, filename);
       livenessFrames.forEach((frame, index) => formData.append("liveness_frames", frame, `liveness-${index + 1}.jpg`));
       const response = await fetch("/api/face/emotion", { method: "POST", body: formData });
-      const data = await response.json() as EmotionResult & { error?: string; detail?: string };
-      if (!response.ok) throw new Error(data.error || data.detail || "Face analysis failed.");
+      const data = await response.json() as EmotionResult & {
+        error?: string;
+        detail?: string | { code?: string; message?: string };
+      };
+      const apiMessage = typeof data.detail === "string"
+        ? data.detail
+        : data.detail?.message;
+      if (!response.ok) {
+        throw new Error(data.error || apiMessage || "Face analysis failed.");
+      }
       if (!data.success || !Array.isArray(data.faces) || typeof data.face_count !== "number") {
         throw new Error("The face analysis service returned an invalid result.");
       }
@@ -421,6 +452,16 @@ function FaceResultCard({ face, preview }: { face: FaceResult; preview?: string 
         <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/40"><p className="text-xs font-medium text-slate-600 dark:text-slate-300">Model estimates</p><p className="mt-1 font-bold text-amber-900 dark:text-amber-200">Age {face.age ?? "unavailable"} · {dominant?.emoji ?? "🙂"} {face.dominant_emotion}</p><p className="mt-1 text-[10px] text-slate-600 dark:text-slate-300">These estimates may be inaccurate.</p></div>
       </div>
 
+      {face.skin_tone && <section className="rounded-xl border border-violet-100 bg-violet-50/70 p-3.5 dark:border-violet-900/60 dark:bg-violet-950/30">
+        <div className="flex items-center justify-between gap-3">
+          <div><h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">Skin shade estimate</h4><p className="mt-1 text-sm font-semibold text-violet-900 dark:text-violet-200">{face.skin_tone.label}</p></div>
+          {face.skin_tone.sample_hex && <div className="flex items-center gap-2"><span className="size-9 rounded-lg border border-black/10 shadow-sm" style={{ backgroundColor: face.skin_tone.sample_hex }} /><span className="font-mono text-[11px] text-slate-700 dark:text-slate-200">{face.skin_tone.sample_hex}</span></div>}
+        </div>
+        <p className="mt-2 text-[10px] text-slate-600 dark:text-slate-300">Confidence: {face.skin_tone.confidence}. {face.skin_tone.note ?? "Approximate image-based estimate."}</p>
+        {face.skin_tone.suitable_colors.length > 0 ? <div className="mt-3"><p className="mb-2 text-[11px] font-semibold text-slate-800 dark:text-slate-200">Suggested clothing colors</p><div className="flex flex-wrap gap-2">{face.skin_tone.suitable_colors.map((color) => <div key={`${color.name}-${color.hex}`} title={`${color.name} ${color.hex}`} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-900"><span className="size-4 rounded-full border border-black/10" style={{ backgroundColor: color.hex }} /><span className="text-[10px] font-medium text-slate-700 dark:text-slate-200">{color.name}</span></div>)}</div></div> : <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">No color suggestions are available for this face.</p>}
+        {face.skin_tone.jewellery && <div className="mt-4 border-t border-violet-200 pt-3 dark:border-violet-800"><h4 className="mb-2 flex items-center gap-2 text-[11px] font-bold text-slate-900 dark:text-slate-100"><span aria-hidden="true">💎</span> Jewellery recommendations</h4><div className="space-y-2"><div><p className="text-[10px] font-semibold text-slate-700 dark:text-slate-300">Metals to try</p><div className="mt-1 flex flex-wrap gap-1.5">{face.skin_tone.jewellery.metals.map((metal) => <span key={metal} className="rounded-full border border-amber-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{metal}</span>)}</div></div><div><p className="text-[10px] font-semibold text-slate-700 dark:text-slate-300">Jewellery styles</p><p className="mt-1 text-[10px] leading-5 text-slate-700 dark:text-slate-300">{face.skin_tone.jewellery.styles.join(" · ")}</p></div><div><p className="text-[10px] font-semibold text-slate-700 dark:text-slate-300">Gemstone colors</p><p className="mt-1 text-[10px] leading-5 text-slate-700 dark:text-slate-300">{face.skin_tone.jewellery.gemstones.join(" · ")}</p></div></div><p className="mt-2 text-[10px] text-slate-500 dark:text-slate-400">{face.skin_tone.jewellery.note} {"Try on different metals—personal taste and undertone matter too."}</p></div>}
+      </section>}
+
       <div><h4 className="mb-2 text-xs font-bold text-slate-800 dark:text-slate-200">Expression model scores</h4><div className="space-y-2.5">{emotions.map((emotion) => { const score = face.emotions[emotion.key] ?? 0; return <div key={emotion.key}><div className="mb-1 flex justify-between text-[11px] text-slate-700 dark:text-slate-200"><span>{emotion.emoji} {emotion.label}</span><span className="font-semibold">{score.toFixed(2)}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className={`h-full rounded-full ${emotion.color}`} style={{ width: `${Math.min(100, Math.max(0, score))}%` }} /></div></div>; })}</div></div>
 
       <details className="rounded-xl bg-slate-50 px-3.5 py-3 dark:bg-slate-800/80"><summary className="cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-100">Detection details</summary><p className="mt-2 text-[11px] text-slate-600 dark:text-slate-300">Position: X {face.bounding_box.x}, Y {face.bounding_box.y} · Size: {face.bounding_box.width} × {face.bounding_box.height} pixels</p></details>
@@ -479,7 +520,10 @@ function buildResultText(result: EmotionResult) {
   const faceSummaries = result.faces.map((face) => {
     const quality = face.face_quality ? `${face.face_quality.label} quality (${face.face_quality.score}/100)` : "quality unavailable";
     const age = face.age == null ? "age unavailable" : `estimated age ${face.age}`;
-    return `Face ${face.face_index + 1}: ${quality}; ${age}; expression estimate ${face.dominant_emotion}.`;
+    const skin = face.skin_tone ? `skin shade estimate ${face.skin_tone.label}${face.skin_tone.sample_hex ? ` (${face.skin_tone.sample_hex})` : ""}` : "skin shade unavailable";
+    const colors = face.skin_tone?.suitable_colors?.length ? `suggested colors ${face.skin_tone.suitable_colors.map((color) => color.name).join(", ")}` : "no suggested colors";
+    const jewellery = face.skin_tone?.jewellery ? `jewellery ideas: ${face.skin_tone.jewellery.metals.join(", ")}; styles ${face.skin_tone.jewellery.styles.join(", ")}; gemstones ${face.skin_tone.jewellery.gemstones.join(", ")}` : "jewellery suggestions unavailable";
+    return `Face ${face.face_index + 1}: ${quality}; ${age}; expression estimate ${face.dominant_emotion}; ${skin}; ${colors}; ${jewellery}.`;
   });
   const liveness = result.liveness_check
     ? `Blink challenge: ${result.liveness_check.status.replaceAll("_", " ")}. ${result.liveness_check.message}`

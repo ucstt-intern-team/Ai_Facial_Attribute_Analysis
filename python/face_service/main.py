@@ -24,7 +24,11 @@ from supabase import Client, create_client
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(REPOSITORY_ROOT / ".env")
+
+# Load project-level environment files. Existing process environment variables
+# take priority; .env.local supplies values that are not already defined.
+load_dotenv(REPOSITORY_ROOT / ".env", override=False)
+load_dotenv(REPOSITORY_ROOT / ".env.local", override=False)
 
 FACE_MODELS = ("Facenet512", "ArcFace")
 DEEPFACE_BENCHMARK_MODELS = (
@@ -196,15 +200,32 @@ def parse_benchmark_list(raw_value: str, label: str) -> list[Any]:
 
 
 def decode_benchmark_upload(upload: UploadFile, total_bytes: int) -> tuple[np.ndarray, int]:
+    """Decode a benchmark sample without applying live-camera frame rules.
+
+    Benchmark inputs are uploaded test photos, not camera/liveness frames.
+    Keep their validation isolated so changing benchmark behavior cannot
+    change the runtime face-recognition camera pipeline.
+    """
     if upload.content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=415, detail="Benchmark images must be JPEG, PNG, or WebP.")
+
     raw_image = upload.file.read(MAX_IMAGE_BYTES + 1)
     if not raw_image or len(raw_image) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="Each benchmark image must be no larger than 6 MB.")
+
     next_total = total_bytes + len(raw_image)
     if next_total > MAX_BENCHMARK_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="The benchmark upload must be no larger than 24 MB total.")
-    return decode_image(raw_image), next_total
+
+    image = cv2.imdecode(np.frombuffer(raw_image, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise HTTPException(status_code=400, detail="A benchmark image could not be decoded. Use a valid JPEG, PNG, or WebP file.")
+
+    height, width = image.shape[:2]
+    if width < 64 or height < 64 or width > 4096 or height > 4096:
+        raise HTTPException(status_code=422, detail="Benchmark images must be between 64×64 and 4096×4096 pixels.")
+
+    return image, next_total
 
 
 def enforce_rate_limit(key: str, limit: int) -> None:
@@ -638,7 +659,6 @@ def _face_iou(box_a: dict[str, int], box_b: dict[str, int]) -> float:
     ax2, ay2 = ax1 + box_a["w"], ay1 + box_a["h"]
     bx1, by1 = box_b["x"], box_b["y"]
     bx2, by2 = bx1 + box_b["w"], by1 + box_b["h"]
-
     intersection_w = max(0, min(ax2, bx2) - max(ax1, bx1))
     intersection_h = max(0, min(ay2, by2) - max(ay1, by1))
     intersection = intersection_w * intersection_h
@@ -648,60 +668,162 @@ def _face_iou(box_a: dict[str, int], box_b: dict[str, int]) -> float:
     return intersection / union if union else 0.0
 
 
+def _face_overlap(box_a: dict[str, int], box_b: dict[str, int]) -> float:
+    """Intersection divided by the smaller face box; useful for crop duplicates."""
+    ax1, ay1 = box_a["x"], box_a["y"]
+    ax2, ay2 = ax1 + box_a["w"], ay1 + box_a["h"]
+    bx1, by1 = box_b["x"], box_b["y"]
+    bx2, by2 = bx1 + box_b["w"], by1 + box_b["h"]
+    iw = max(0, min(ax2, bx2) - max(ax1, bx1))
+    ih = max(0, min(ay2, by2) - max(ay1, by1))
+    intersection = iw * ih
+    smaller = min(box_a["w"] * box_a["h"], box_b["w"] * box_b["h"])
+    return intersection / smaller if smaller > 0 else 0.0
+
+
 def _image_tiles(image: np.ndarray) -> list[tuple[np.ndarray, int, int]]:
-    """
-    Return the original image plus overlapping crops.
-    The crops help detect smaller faces in group photos.
-    Each tuple is (image_crop, x_offset, y_offset).
-    """
+    """Create overlapping crops so small and edge-positioned group faces get another pass."""
     height, width = image.shape[:2]
     tiles: list[tuple[np.ndarray, int, int]] = [(image, 0, 0)]
-
-    # Use a 2x2 overlapping grid only for reasonably large images.
-    if width < 800 or height < 600:
+    if width < 700 or height < 500:
         return tiles
 
-    tile_w = max(400, int(width * 0.62))
-    tile_h = max(350, int(height * 0.62))
-    x_positions = sorted({0, max(0, width - tile_w)})
-    y_positions = sorted({0, max(0, height - tile_h)})
+    # Roughly 68% tiles with 50% overlap. Three positions per axis make sure
+    # the center and edges are covered without leaving narrow uncovered strips.
+    tile_w = min(width, max(480, int(width * 0.68)))
+    tile_h = min(height, max(400, int(height * 0.68)))
+    def positions(full: int, tile: int) -> list[int]:
+        if tile >= full:
+            return [0]
+        return sorted({0, (full - tile) // 2, full - tile})
 
-    for y in y_positions:
-        for x in x_positions:
-            crop = image[y:min(height, y + tile_h), x:min(width, x + tile_w)]
+    for y in positions(height, tile_h):
+        for x in positions(width, tile_w):
+            crop = image[y:y + tile_h, x:x + tile_w]
             if crop.size and (x != 0 or y != 0 or crop.shape[:2] != image.shape[:2]):
                 tiles.append((crop, x, y))
-
     return tiles
 
 
-def _detect_faces_with_multi_pass(image: np.ndarray, settings: dict[str, Any]) -> list[dict[str, Any]]:
+def _is_duplicate_face(box_a: dict[str, int], box_b: dict[str, int]) -> bool:
+    if _face_iou(box_a, box_b) >= 0.28 or _face_overlap(box_a, box_b) >= 0.68:
+        return True
+    # Some detectors return boxes of noticeably different sizes for the same
+    # face. Treat them as duplicates only when centers are also very close.
+    center_a = (box_a["x"] + box_a["w"] / 2, box_a["y"] + box_a["h"] / 2)
+    center_b = (box_b["x"] + box_b["w"] / 2, box_b["y"] + box_b["h"] / 2)
+    scale = max(1.0, min(box_a["w"], box_a["h"], box_b["w"], box_b["h"]))
+    distance = math.hypot(center_a[0] - center_b[0], center_a[1] - center_b[1])
+    return distance < 0.22 * scale and _face_overlap(box_a, box_b) >= 0.35
+
+
+def _passes_human_face_mesh_check(
+    image: np.ndarray,
+    region: dict[str, int],
+    min_detection_confidence: float = 0.70,
+) -> bool:
+    """Require a coherent MediaPipe face mesh before accepting a detection.
+
+    This is a stricter human-face landmark gate, not a perfect human-vs-cartoon
+    classifier. Stylized illustrations may still pass, and some real faces
+    (tiny, side-profile, occluded, or poorly lit) may be rejected.
     """
-    Detect on the full image and overlapping crops, then merge duplicate boxes.
-    This improves group-photo recall but cannot guarantee every face is found.
-    """
+    image_height, image_width = image.shape[:2]
+    x = max(0, int(region.get("x", 0)))
+    y = max(0, int(region.get("y", 0)))
+    w = max(0, int(region.get("w", 0)))
+    h = max(0, int(region.get("h", 0)))
+    if w < 24 or h < 24:
+        return False
+
+    # Include a small margin around the detector's face box.
+    pad_x = int(w * 0.12)
+    pad_y = int(h * 0.12)
+    x0 = max(0, x - pad_x)
+    y0 = max(0, y - pad_y)
+    x1 = min(image_width, x + w + pad_x)
+    y1 = min(image_height, y + h + pad_y)
+    crop = image[y0:y1, x0:x1]
+    if crop.size == 0:
+        return False
+
+    # Upscale small faces to give the landmark detector a fair chance.
+    crop_h, crop_w = crop.shape[:2]
+    scale = min(3.0, 256.0 / max(1, min(crop_h, crop_w)))
+    if scale > 1.05:
+        crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+    try:
+        with mp.solutions.face_mesh.FaceMesh(
+            static_image_mode=True,
+            max_num_faces=2,
+            refine_landmarks=True,
+            min_detection_confidence=min_detection_confidence,
+        ) as mesh:
+            result = mesh.process(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+
+        faces = result.multi_face_landmarks or []
+        if len(faces) != 1:
+            return False
+
+        points = faces[0].landmark
+        if len(points) < 468:
+            return False
+
+        # Sanity-check key facial geometry and landmark positions.
+        left_eye = points[33]
+        right_eye = points[263]
+        nose = points[1]
+        chin = points[152]
+        eye_width = abs(right_eye.x - left_eye.x)
+        face_height = abs(chin.y - (left_eye.y + right_eye.y) / 2)
+        if not (0.12 <= eye_width <= 0.85 and 0.18 <= face_height <= 0.90):
+            return False
+        if not all(math.isfinite(v) for v in (nose.x, nose.y, eye_width, face_height)):
+            return False
+        eye_center_x = (left_eye.x + right_eye.x) / 2
+        if abs(nose.x - eye_center_x) > eye_width * 0.65:
+            return False
+        return True
+    except Exception as error:
+        logger.debug("Human face landmark gate failed: %s", error)
+        return False
+
+
+def _detect_faces_with_multi_pass(
+    image: np.ndarray,
+    settings: dict[str, Any],
+    *,
+    include_diagnostics: bool = False,
+) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run multiple detectors on the full image and overlapping/upscaled crops."""
     candidates: list[dict[str, Any]] = []
     tiles = _image_tiles(image)
+    passes: list[tuple[np.ndarray, int, int, str, float]] = []
 
-    # Run every available backend on the full image. Do not stop after the
-    # first backend succeeds, because another backend may find missed faces.
-    passes: list[tuple[np.ndarray, int, int, str]] = []
     for tile_index, (tile, offset_x, offset_y) in enumerate(tiles):
         if settings["recognition_detector_backend"] != "ensemble":
             backends = (settings["recognition_detector_backend"],)
         elif tile_index == 0:
             backends = ("retinaface", "mediapipe", "opencv")
         else:
-            # RetinaFace is the primary tiled detector; other backends are
-            # used on the full frame above to limit processing time.
-            backends = ("retinaface",)
-        for backend in backends:
-            passes.append((tile, offset_x, offset_y, backend))
+            # RetinaFace is strongest for small group-photo faces; run MediaPipe
+            # on crops too as a second independent detector.
+            backends = ("retinaface", "mediapipe")
 
-    for tile, offset_x, offset_y, backend in passes:
+        min_side = min(tile.shape[:2])
+        scale = 1.0 if min_side >= 720 else min(2.0, 900.0 / max(1, min_side))
+        detector_image = (
+            cv2.resize(tile, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+            if scale > 1.001 else tile
+        )
+        for backend in backends:
+            passes.append((detector_image, offset_x, offset_y, backend, scale))
+
+    for detector_image, offset_x, offset_y, backend, scale in passes:
         try:
             detected = DeepFace.analyze(
-                img_path=tile,
+                img_path=detector_image,
                 actions=["age", "emotion"],
                 detector_backend=backend,
                 enforce_detection=True,
@@ -710,22 +832,21 @@ def _detect_faces_with_multi_pass(image: np.ndarray, settings: dict[str, Any]) -
             )
             if isinstance(detected, dict):
                 detected = [detected]
-
             for item in detected or []:
                 region = item.get("region") or {}
-                local_x = int(region.get("x", 0))
-                local_y = int(region.get("y", 0))
+                local_x = int(round(float(region.get("x", 0)) / scale))
+                local_y = int(round(float(region.get("y", 0)) / scale))
                 box = {
-                    "x": max(0, local_x + offset_x),
-                    "y": max(0, local_y + offset_y),
-                    "w": max(0, int(region.get("w", 0))),
-                    "h": max(0, int(region.get("h", 0))),
+                    "x": max(0, min(image.shape[1] - 1, local_x + offset_x)),
+                    "y": max(0, min(image.shape[0] - 1, local_y + offset_y)),
+                    "w": max(0, int(round(float(region.get("w", 0)) / scale))),
+                    "h": max(0, int(round(float(region.get("h", 0)) / scale))),
                 }
+                box["w"] = min(box["w"], image.shape[1] - box["x"])
+                box["h"] = min(box["h"], image.shape[0] - box["y"])
                 if box["w"] < 12 or box["h"] < 12:
                     continue
 
-                item_copy = dict(item)
-                item_copy["region"] = box
                 raw_confidence = item.get("face_confidence")
                 try:
                     confidence = float(raw_confidence)
@@ -736,34 +857,73 @@ def _detect_faces_with_multi_pass(image: np.ndarray, settings: dict[str, Any]) -
                 if confidence < settings["recognition_min_face_confidence"]:
                     continue
 
-                candidates.append({
-                    "data": item_copy,
-                    "box": box,
-                    "confidence": confidence,
-                    "backend": backend,
-                })
-
+                item_copy = dict(item)
+                item_copy["region"] = box
+                candidates.append({"data": item_copy, "box": box, "confidence": confidence, "backend": backend})
         except Exception as error:
             logger.warning(
-                "Face detection pass failed (backend=%s, offset=%s,%s): %s",
-                backend, offset_x, offset_y, str(error)
+                "Face detection pass failed (backend=%s, offset=%s,%s, scale=%.2f): %s",
+                backend, offset_x, offset_y, scale, str(error)
             )
 
-    # Non-maximum suppression: keep the stronger detection for overlapping
-    # boxes that represent the same face.
-    candidates.sort(key=lambda entry: entry["confidence"], reverse=True)
+    # Prefer high-confidence detections, but retain a face found by only one
+    # backend when it does not overlap an already accepted face.
+    backend_priority = {"retinaface": 3, "mediapipe": 2, "opencv": 1}
+    candidates.sort(key=lambda row: (row["confidence"], backend_priority.get(row["backend"], 0)), reverse=True)
     unique: list[dict[str, Any]] = []
     for candidate in candidates:
-        if any(_face_iou(candidate["box"], existing["box"]) >= 0.40 for existing in unique):
+        if any(_is_duplicate_face(candidate["box"], existing["box"]) for existing in unique):
             continue
         unique.append(candidate)
 
+    # Require a coherent MediaPipe face mesh for every candidate. This reduces
+    # cartoon/object false positives before age, emotion, and skin analysis.
+    mesh_verified: list[dict[str, Any]] = []
+    rejected_by_mesh = 0
+    for row in unique:
+        if _passes_human_face_mesh_check(
+            image,
+            row["box"],
+            min_detection_confidence=max(0.65, float(settings["landmark_detection_confidence"])),
+        ):
+            mesh_verified.append(row)
+        else:
+            rejected_by_mesh += 1
+
     # Stable visual order: top-to-bottom, then left-to-right.
-    unique.sort(key=lambda entry: (
-        entry["box"]["y"] + entry["box"]["h"] / 2,
-        entry["box"]["x"] + entry["box"]["w"] / 2,
+    mesh_verified.sort(key=lambda row: (
+        row["box"]["y"] + row["box"]["h"] / 2,
+        row["box"]["x"] + row["box"]["w"] / 2,
     ))
-    return [entry["data"] for entry in unique]
+    logger.info(
+        "Group face detection: image=%sx%s tiles=%s candidates=%s unique_faces=%s mesh_verified=%s rejected_by_mesh=%s",
+        image.shape[1], image.shape[0], len(tiles), len(candidates), len(unique),
+        len(mesh_verified), rejected_by_mesh,
+    )
+    accepted = [row["data"] for row in mesh_verified]
+    if include_diagnostics:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        brightness = float(np.mean(gray))
+        short_side = min(image.shape[:2])
+        quality_flags = []
+        if short_side < 320:
+            quality_flags.append("low_resolution")
+        if sharpness < 35.0:
+            quality_flags.append("blurry")
+        if brightness < 35.0:
+            quality_flags.append("too_dark")
+        elif brightness > 220.0:
+            quality_flags.append("too_bright")
+        return accepted, {
+            "candidate_count": len(unique),
+            "rejected_by_mesh": rejected_by_mesh,
+            "sharpness": round(sharpness, 2),
+            "brightness": round(brightness, 2),
+            "short_side": int(short_side),
+            "quality_flags": quality_flags,
+        }
+    return accepted
 
 
 def _face_capture_quality(
@@ -812,6 +972,155 @@ def _face_capture_quality(
         "sharpness": round(sharpness, 2),
         "brightness": round(brightness, 1),
         "face_area_percent": round(face_area_percent, 2),
+    }
+
+
+JEWELLERY_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
+    "Deep": {
+        "metals": ["Gold", "Rose gold", "Bronze"],
+        "styles": ["Bold hoop earrings", "Layered necklaces", "Statement cuffs"],
+        "gemstones": ["Emerald", "Ruby", "Amethyst", "Turquoise"],
+        "note": "Rich metal finishes and saturated gemstone colors are worth trying.",
+    },
+    "Tan": {
+        "metals": ["Yellow gold", "Rose gold", "Bronze"],
+        "styles": ["Medium-to-large hoops", "Layered chains", "Pendant necklaces"],
+        "gemstones": ["Turquoise", "Citrine", "Garnet", "Peridot"],
+        "note": "Warm metal finishes and earthy or vivid gemstones are worth trying.",
+    },
+    "Medium": {
+        "metals": ["Gold", "Rose gold", "Silver"],
+        "styles": ["Delicate hoops", "Layered necklaces", "Pearl studs"],
+        "gemstones": ["Pearl", "Teal", "Amethyst", "Coral"],
+        "note": "A mix of warm and cool metals can work; choose based on personal preference.",
+    },
+    "Light": {
+        "metals": ["Silver", "Rose gold", "White gold"],
+        "styles": ["Delicate chain necklaces", "Small hoops", "Minimalist studs"],
+        "gemstones": ["Aquamarine", "Rose quartz", "Amethyst", "Pearl"],
+        "note": "Light, delicate pieces and soft gemstone colors are worth trying.",
+    },
+    "Fair": {
+        "metals": ["Silver", "White gold", "Rose gold"],
+        "styles": ["Pearl earrings", "Fine necklaces", "Minimalist bracelets"],
+        "gemstones": ["Sapphire", "Emerald", "Pearl", "Rose quartz"],
+        "note": "Cool-toned or soft-colored stones can create a gentle contrast.",
+    },
+}
+
+
+SKIN_TONE_PALETTES: dict[str, list[dict[str, str]]] = {
+    "Deep": [
+        {"name": "Royal Blue", "hex": "#4169E1"},
+        {"name": "Emerald", "hex": "#008F6B"},
+        {"name": "Fuchsia", "hex": "#D62976"},
+        {"name": "Burnt Orange", "hex": "#CC5500"},
+    ],
+    "Tan": [
+        {"name": "Cobalt Blue", "hex": "#0047AB"},
+        {"name": "Plum", "hex": "#673147"},
+        {"name": "Mustard", "hex": "#D4A017"},
+        {"name": "Forest Green", "hex": "#228B22"},
+    ],
+    "Medium": [
+        {"name": "Terracotta", "hex": "#C66B4E"},
+        {"name": "Olive", "hex": "#808000"},
+        {"name": "Teal", "hex": "#008080"},
+        {"name": "Cream", "hex": "#FFF1D0"},
+    ],
+    "Light": [
+        {"name": "Coral", "hex": "#FF7F50"},
+        {"name": "Lavender", "hex": "#B57EDC"},
+        {"name": "Forest Green", "hex": "#228B22"},
+        {"name": "Teal", "hex": "#008080"},
+    ],
+    "Fair": [
+        {"name": "Burgundy", "hex": "#800020"},
+        {"name": "Navy", "hex": "#000080"},
+        {"name": "Dusty Rose", "hex": "#DCAE96"},
+        {"name": "Emerald", "hex": "#008F6B"},
+    ],
+}
+
+
+def _skin_tone_analysis(
+    image: np.ndarray,
+    region: dict[str, Any],
+    face_quality: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Estimate an approximate visible shade from a central facial crop.
+
+    This is a simple lighting-sensitive pixel heuristic, not a validated
+    skin-tone or undertone classifier.
+    """
+    image_height, image_width = image.shape[:2]
+    x = max(0, int(region.get("x", 0)))
+    y = max(0, int(region.get("y", 0)))
+    width = max(0, int(region.get("w", 0)))
+    height = max(0, int(region.get("h", 0)))
+    right = min(image_width, x + width)
+    bottom = min(image_height, y + height)
+    face_crop = image[y:bottom, x:right]
+
+    unavailable = {
+        "label": "Unavailable",
+        "sample_hex": None,
+        "lightness": None,
+        "confidence": "low",
+        "suitable_colors": [],
+        "jewellery": None,
+        "note": "Could not get a reliable color sample from this face.",
+    }
+    if face_crop.size == 0 or face_crop.shape[0] < 12 or face_crop.shape[1] < 12:
+        return unavailable
+
+    crop_height, crop_width = face_crop.shape[:2]
+    # Avoid hairline, eyes, lips and the outer face boundary as much as possible.
+    central = face_crop[
+        int(crop_height * 0.28):int(crop_height * 0.76),
+        int(crop_width * 0.20):int(crop_width * 0.80),
+    ]
+    if central.size == 0:
+        return unavailable
+
+    hsv = cv2.cvtColor(central, cv2.COLOR_BGR2HSV)
+    lab = cv2.cvtColor(central, cv2.COLOR_BGR2LAB)
+    saturation = hsv[:, :, 1]
+    value = hsv[:, :, 2]
+    lightness = lab[:, :, 0].astype(np.float32) * (100.0 / 255.0)
+    # Exclude very dark shadow pixels and clipped highlights; retain natural skin hues.
+    mask = (value >= 45) & (value <= 245) & (saturation >= 15) & (lightness >= 12) & (lightness <= 92)
+    valid_pixels = central[mask]
+    valid_lightness = lightness[mask]
+    if valid_pixels.shape[0] < 30:
+        return unavailable
+
+    median_bgr = np.median(valid_pixels, axis=0).astype(np.uint8)
+    b, g, r = [int(channel) for channel in median_bgr]
+    sample_hex = f"#{r:02X}{g:02X}{b:02X}"
+    median_l = float(np.median(valid_lightness))
+
+    if median_l < 32:
+        label = "Deep"
+    elif median_l < 45:
+        label = "Tan"
+    elif median_l < 60:
+        label = "Medium"
+    elif median_l < 72:
+        label = "Light"
+    else:
+        label = "Fair"
+
+    quality_label = (face_quality or {}).get("label", "poor")
+    confidence = "low" if quality_label == "poor" else "approximate"
+    return {
+        "label": label,
+        "sample_hex": sample_hex,
+        "lightness": round(median_l, 1),
+        "confidence": confidence,
+        "suitable_colors": SKIN_TONE_PALETTES[label],
+        "jewellery": JEWELLERY_RECOMMENDATIONS[label],
+        "note": "Approximate shade estimate; lighting, camera settings and makeup can change the result. Jewellery suggestions are style ideas based on shade only, not undertone analysis.",
     }
 
 
@@ -892,14 +1201,32 @@ async def analyze_emotion(
                     "message": "The blink check could not be completed. Try again in brighter light with one face in view.",
                 }
 
-        results = _detect_faces_with_multi_pass(image, settings)
+        results, detection_info = _detect_faces_with_multi_pass(
+            image, settings, include_diagnostics=True
+        )
         if not results:
+            quality_flags = detection_info["quality_flags"]
+            if quality_flags:
+                error_code = "IMAGE_QUALITY_TOO_LOW"
+                message = (
+                    "The image quality is too low to check for a human face. "
+                    "Please upload a sharper, brighter, higher-resolution photo "
+                    "with the face clearly visible and facing the camera."
+                )
+            else:
+                error_code = "NO_VALID_HUMAN_FACE"
+                message = (
+                    "No valid human face was detected. Please upload a clear photo "
+                    "of a real human face. Animals, cartoons, drawings, and objects "
+                    "cannot be analyzed."
+                )
             raise HTTPException(
                 status_code=422,
-                detail=(
-                    "No faces could be detected. Try a higher-resolution image "
-                    "with clear, front-facing faces and better lighting."
-                ),
+                detail={
+                    "code": error_code,
+                    "message": message,
+                    "diagnostics": detection_info,
+                },
             )
 
         faces: list[dict[str, Any]] = []
@@ -928,6 +1255,14 @@ async def analyze_emotion(
             except (TypeError, ValueError):
                 age_result = None
 
+            face_quality = _face_capture_quality(
+                image,
+                region,
+                settings["quality_good_min"],
+                settings["quality_fair_min"],
+            )
+            skin_tone = _skin_tone_analysis(image, region, face_quality)
+
             faces.append({
                 "face_index": index,
                 "age": age_result,
@@ -942,12 +1277,8 @@ async def analyze_emotion(
                 "face_confidence": (
                     round(confidence_value, 4) if confidence_value is not None else None
                 ),
-                "face_quality": _face_capture_quality(
-                    image,
-                    region,
-                    settings["quality_good_min"],
-                    settings["quality_fair_min"],
-                ),
+                "face_quality": face_quality,
+                "skin_tone": skin_tone,
             })
 
         return {
