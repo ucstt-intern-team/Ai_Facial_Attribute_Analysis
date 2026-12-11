@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Database } from "lucide-react";
@@ -6,7 +7,17 @@ import { subDays } from "date-fns";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { AppRole, AppTab, NotificationCategory, NotificationRow, ToastMessage, UserInput, UserRow } from "@/types";
+
+import type {
+  AppRole,
+  AppTab,
+  NotificationCategory,
+  NotificationRow,
+  ToastMessage,
+  UserInput,
+  UserRow,
+} from "@/types";
+
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
 import AuthScreen from "@/components/auth-screen";
@@ -14,14 +25,24 @@ import DashboardShell from "@/components/dashboard-shell";
 import FaceEnrollment from "@/components/face-enrollment";
 import FaceRecognization from "@/components/face_recognization";
 import OverviewPage from "@/components/overview-page";
-import { AuthLoadingSkeleton, WorkspaceLoadingSkeleton } from "@/components/loading-skeletons";
+import {
+  AuthLoadingSkeleton,
+  WorkspaceLoadingSkeleton,
+} from "@/components/loading-skeletons";
 import { Toast } from "@/components/ui";
 import CreateUserDialog from "@/components/users/create-user";
 import DeleteUserDialog from "@/components/users/delete-user";
 import UpdateUserDialog from "@/components/users/update-user";
 import UserList from "@/components/users/user-list";
 import { workspaceTabFromPath, workspaceTabPaths } from "@/lib/workspace-routes";
-import { clearLoginType, ensureLoginExpiry, readLoginExpiry, readLoginType, saveLoginType, startLoginExpiry } from "@/lib/login-type";
+import {
+  clearLoginType,
+  ensureLoginExpiry,
+  readLoginExpiry,
+  readLoginType,
+  saveLoginType,
+  startLoginExpiry,
+} from "@/lib/login-type";
 import { WorkspacePageProvider } from "@/components/workspace-page-context";
 
 type ActiveDialog =
@@ -30,113 +51,350 @@ type ActiveDialog =
   | { kind: "delete-user"; user: UserRow }
   | null;
 
-const userSelect = "id,auth_user_id,name,email,role,face_enrolled_at,created_at";
-const notificationSelect = "id,user_id,category,event_type,title,message,href,read_at,created_at";
+const userSelect =
+  "id,auth_user_id,name,email,role,face_enrolled_at,created_at";
+
+const notificationSelect =
+  "id,user_id,category,event_type,title,message,href,read_at,created_at";
+
+const workspaceNotificationSelect =
+  "id,event_type,title,message,href,created_by,created_at";
+
+type WorkspaceNotificationRecord = {
+  id: string;
+  event_type: string;
+  title: string;
+  message: string;
+  href: string | null;
+  created_by: string | null;
+  created_at: string;
+};
 
 export default function Dashboard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
+
   const activeTab = workspaceTabFromPath(pathname);
+
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
+
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [role, setRole] = useState<AppRole>("user");
   const [bootRole, setBootRole] = useState<AppRole>("user");
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
+
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
+
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState("");
   const [busy, setBusy] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
+
   const [dialog, setDialog] = useState<ActiveDialog>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const notify = useCallback((kind: ToastMessage["kind"], message: string) => {
-    setToast({ kind, message });
-  }, []);
+  const notify = useCallback(
+    (kind: ToastMessage["kind"], message: string) => {
+      setToast({ kind, message });
+    },
+    [],
+  );
 
-  const writeNotification = useCallback(async (
-    userId: string,
-    category: NotificationCategory,
-    eventType: string,
-    title: string,
-    message: string,
-    href: string | null = null,
-  ) => {
-    const supabase = supabaseRef.current;
-    if (!supabase) return null;
-    try {
-      const { data, error } = await supabase.from("notifications").insert({
-        user_id: userId,
-        category,
-        event_type: eventType,
-        title,
-        message,
-        href,
-      }).select(notificationSelect).single();
-      if (error) {
-        notify("error", `Could not save notification: ${error.message}`);
+  // =========================================
+  // 1. PERSONAL SECURITY NOTIFICATION
+  // =========================================
+
+  const writeNotification = useCallback(
+    async (
+      userId: string,
+      category: NotificationCategory,
+      eventType: string,
+      title: string,
+      message: string,
+      href: string | null = null,
+    ) => {
+      const supabase = supabaseRef.current;
+      if (!supabase) return null;
+
+      try {
+        const { data, error } = await supabase
+          .from("notifications")
+          .insert({
+            user_id: userId,
+            category,
+            event_type: eventType,
+            title,
+            message,
+            href,
+          })
+          .select(notificationSelect)
+          .single();
+
+        if (error) throw error;
+
+        const created = data as NotificationRow;
+
+        setNotifications((current) => {
+          const exists = current.some((item) => item.id === created.id);
+          return exists ? current : [created, ...current];
+        });
+
+        return created;
+      } catch (error) {
+        notify(
+          "error",
+          `Could not save security notification: ${getErrorMessage(error)}`,
+        );
         return null;
       }
-      const created = data as NotificationRow;
-      setNotifications((current) => [created, ...current]);
-      return created;
-    } catch (error) {
-      notify("error", `Could not save notification: ${getErrorMessage(error)}`);
-      return null;
-    }
-  }, [notify]);
+    },
+    [notify],
+  );
 
-  const loadData = useCallback(async (authUserId: string) => {
-    const supabase = supabaseRef.current;
-    if (!supabase) return;
+  // =========================================
+  // 2. SHARED WORKSPACE NOTIFICATION
+  // =========================================
 
-    setLoadingData(true);
-    setDataError("");
-    const expirationCutoff = subDays(new Date(), 15).toISOString();
-    const { error: cleanupError } = await supabase
-      .from("notifications")
-      .delete()
-      .lt("created_at", expirationCutoff);
-    if (cleanupError) console.warn("Could not clean expired notifications:", cleanupError.message);
-    const [usersResult, notificationResult] = await Promise.all([
-      supabase.from("users").select(userSelect).order("created_at", { ascending: false }),
-      supabase.from("notifications").select(notificationSelect).gte("created_at", expirationCutoff).order("created_at", { ascending: false }).limit(200),
-    ]);
+  const writeWorkspaceNotification = useCallback(
+    async (
+      eventType: string,
+      title: string,
+      message: string,
+      href: string | null = null,
+    ) => {
+      const supabase = supabaseRef.current;
 
-    if (usersResult.error || notificationResult.error) {
-      setDataError(usersResult.error?.message || notificationResult.error?.message || "Could not load workspace data.");
-    }
-    const nextUsers = (usersResult.data ?? []) as UserRow[];
-    const nextNotifications = (notificationResult.data ?? []) as NotificationRow[];
-    const profile = nextUsers.find((user) => user.auth_user_id === authUserId);
-    setUsers(nextUsers);
-    setNotifications(nextNotifications);
-    const nextRole = profile?.role ?? "user";
-    setRole(nextRole);
-    saveLoginType(nextRole);
-    setFaceEnrolledAt(profile?.face_enrolled_at ?? null);
-    const currentPath = pathnameRef.current;
-    if (currentPath === "/identityregistry" && nextRole !== "admin") {
-      router.replace("/home");
-    } else if (!profile?.face_enrolled_at && currentPath !== "/faceenrollment") {
-      router.replace("/faceenrollment");
-    } else if (currentPath === "/setting" && nextRole !== "admin") {
-      router.replace("/home");
-    }
-    setLoadingData(false);
-  }, [router]);
+      if (!supabase || role !== "admin") return null;
+
+      try {
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError) throw authError;
+        if (!user) throw new Error("No authenticated user found.");
+
+        const { data, error } = await supabase
+          .from("workspace_notifications")
+          .insert({
+            event_type: eventType,
+            title,
+            message,
+            href,
+            created_by: user.id,
+          })
+          .select(workspaceNotificationSelect)
+          .single();
+
+        if (error) throw error;
+
+        const item = data as WorkspaceNotificationRecord;
+
+        const created = {
+          id: item.id,
+          user_id: user.id,
+          category: "workspace",
+          event_type: item.event_type,
+          title: item.title,
+          message: item.message,
+          href: item.href,
+          read_at: null,
+          created_at: item.created_at,
+        } as NotificationRow;
+
+        setNotifications((current) => {
+          const exists = current.some((row) => row.id === created.id);
+          return exists ? current : [created, ...current];
+        });
+
+        return created;
+      } catch (error) {
+        notify(
+          "error",
+          `Could not save workspace notification: ${getErrorMessage(error)}`,
+        );
+        return null;
+      }
+    },
+    [notify, role],
+  );
+
+  // =========================================
+  // 3. LOAD WORKSPACE NOTIFICATIONS
+  // =========================================
+
+  const loadWorkspaceNotifications = useCallback(
+    async (authUserId: string, expirationCutoff: string) => {
+      const supabase = supabaseRef.current;
+      if (!supabase) return [];
+
+      const [workspaceResult, readsResult] = await Promise.all([
+        supabase
+          .from("workspace_notifications")
+          .select(workspaceNotificationSelect)
+          .gte("created_at", expirationCutoff)
+          .order("created_at", { ascending: false })
+          .limit(200),
+
+        supabase
+          .from("workspace_notification_reads")
+          .select("notification_id,read_at")
+          .eq("user_id", authUserId),
+      ]);
+
+      if (workspaceResult.error) throw workspaceResult.error;
+      if (readsResult.error) throw readsResult.error;
+
+      const readMap = new Map(
+        (readsResult.data ?? []).map((item) => [
+          item.notification_id,
+          item.read_at,
+        ]),
+      );
+
+      const result = (workspaceResult.data ?? []).map((item) => ({
+        id: item.id,
+        user_id: authUserId,
+        category: "workspace",
+        event_type: item.event_type,
+        title: item.title,
+        message: item.message,
+        href: item.href,
+        read_at: readMap.get(item.id) ?? null,
+        created_at: item.created_at,
+      })) as NotificationRow[];
+
+      return result;
+    },
+    [],
+  );
+
+  // =========================================
+  // 4. LOAD DASHBOARD DATA
+  // =========================================
+
+  const loadData = useCallback(
+    async (authUserId: string) => {
+      const supabase = supabaseRef.current;
+      if (!supabase) return;
+
+      setLoadingData(true);
+      setDataError("");
+
+      try {
+        const expirationCutoff = subDays(
+          new Date(),
+          15,
+        ).toISOString();
+
+        // Load users and current user's security alerts.
+        // Do not delete shared records during dashboard loading.
+
+        const [usersResult, notificationResult] = await Promise.all([
+          supabase
+            .from("users")
+            .select(userSelect)
+            .order("created_at", { ascending: false }),
+
+          supabase
+            .from("notifications")
+            .select(notificationSelect)
+            .eq("user_id", authUserId)
+            .eq("category", "security")
+            .gte("created_at", expirationCutoff)
+            .order("created_at", { ascending: false })
+            .limit(200),
+        ]);
+
+        if (usersResult.error) throw usersResult.error;
+        if (notificationResult.error) throw notificationResult.error;
+
+        const nextUsers = (usersResult.data ?? []) as UserRow[];
+        const securityNotifications =
+          (notificationResult.data ?? []) as NotificationRow[];
+
+        const profile = nextUsers.find(
+          (user) => user.auth_user_id === authUserId,
+        );
+
+        const nextRole = profile?.role ?? "user";
+
+        let workspaceNotifications: NotificationRow[] = [];
+
+        // Only admins can load shared workspace notifications.
+
+        if (nextRole === "admin") {
+          workspaceNotifications = await loadWorkspaceNotifications(
+            authUserId,
+            expirationCutoff,
+          );
+        }
+
+        const combinedNotifications = [
+          ...securityNotifications,
+          ...workspaceNotifications,
+        ].sort(
+          (a, b) =>
+            new Date(b.created_at).getTime() -
+            new Date(a.created_at).getTime(),
+        );
+
+        setUsers(nextUsers);
+        setNotifications(combinedNotifications);
+
+        setRole(nextRole);
+        saveLoginType(nextRole);
+
+        setFaceEnrolledAt(profile?.face_enrolled_at ?? null);
+
+        const currentPath = pathnameRef.current;
+
+        if (
+          currentPath === "/identityregistry" &&
+          nextRole !== "admin"
+        ) {
+          router.replace("/home");
+        } else if (
+          !profile?.face_enrolled_at &&
+          currentPath !== "/faceenrollment"
+        ) {
+          router.replace("/faceenrollment");
+        } else if (
+          currentPath === "/setting" &&
+          nextRole !== "admin"
+        ) {
+          router.replace("/home");
+        }
+      } catch (error) {
+        const message = getErrorMessage(error);
+        setDataError(message);
+        console.error("Dashboard loading error:", error);
+      } finally {
+        setLoadingData(false);
+      }
+    },
+    [loadWorkspaceNotifications, router],
+  );
+
+  // =========================================
+  // 5. AUTHENTICATION
+  // =========================================
 
   useEffect(() => {
     if (!hasSupabaseConfig) {
       setAuthReady(true);
       return;
     }
+
     const supabase = createClient();
     supabaseRef.current = supabase;
+
     let mounted = true;
     let expiryTimer: number | null = null;
     let expiring = false;
@@ -144,8 +402,10 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     function expireSession() {
       if (expiring) return;
       expiring = true;
+
       void supabase.auth.signOut().finally(() => {
         if (!mounted) return;
+
         setSession(null);
         setAuthReady(true);
         router.replace("/login");
@@ -153,58 +413,130 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     }
 
     function scheduleLoginExpiry(expiresAt: Date) {
-      if (expiryTimer !== null) window.clearTimeout(expiryTimer);
-      expiryTimer = window.setTimeout(expireSession, Math.max(0, expiresAt.getTime() - Date.now()));
+      if (expiryTimer !== null) {
+        window.clearTimeout(expiryTimer);
+      }
+
+      expiryTimer = window.setTimeout(
+        expireSession,
+        Math.max(0, expiresAt.getTime() - Date.now()),
+      );
     }
 
     function checkExpiryWhenPageResumes() {
       const expiresAt = readLoginExpiry();
-      if (expiresAt && expiresAt.getTime() <= Date.now()) expireSession();
+
+      if (expiresAt && expiresAt.getTime() <= Date.now()) {
+        expireSession();
+      }
     }
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
+
       if (error) notify("error", error.message);
+
       if (data.session) {
         const expiresAt = ensureLoginExpiry();
+
         if (expiresAt.getTime() <= Date.now()) {
           scheduleLoginExpiry(expiresAt);
           return;
         }
+
         scheduleLoginExpiry(expiresAt);
       }
+
       setSession(data.session);
       setAuthReady(true);
-      if (data.session) void loadData(data.session.user.id);
+
+      if (data.session) {
+        void loadData(data.session.user.id);
+      }
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      setSession(nextSession);
-      if (event === "SIGNED_IN" && nextSession) {
-        scheduleLoginExpiry(startLoginExpiry());
-        setLoadingData(true);
-        window.setTimeout(() => { if (mounted) void loadData(nextSession.user.id); }, 0);
-      }
-      if (event === "SIGNED_OUT") {
-        if (expiryTimer !== null) window.clearTimeout(expiryTimer);
-        expiryTimer = null;
-        clearLoginType();
-        setNotifications([]);
-        setUsers([]);
-        setRole("user");
-        setFaceEnrolledAt(null);
-        setDataError("");
-      }
-    });
-    document.addEventListener("visibilitychange", checkExpiryWhenPageResumes);
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (event, nextSession) => {
+        setSession(nextSession);
+
+        if (event === "SIGNED_IN" && nextSession) {
+          scheduleLoginExpiry(startLoginExpiry());
+          setLoadingData(true);
+
+          window.setTimeout(() => {
+            if (mounted) {
+              void loadData(nextSession.user.id);
+            }
+          }, 0);
+        }
+
+        if (event === "SIGNED_OUT") {
+          if (expiryTimer !== null) {
+            window.clearTimeout(expiryTimer);
+          }
+
+          expiryTimer = null;
+          clearLoginType();
+
+          setNotifications([]);
+          setUsers([]);
+          setRole("user");
+          setFaceEnrolledAt(null);
+          setDataError("");
+        }
+      },
+    );
+
+    document.addEventListener(
+      "visibilitychange",
+      checkExpiryWhenPageResumes,
+    );
 
     return () => {
       mounted = false;
-      if (expiryTimer !== null) window.clearTimeout(expiryTimer);
-      document.removeEventListener("visibilitychange", checkExpiryWhenPageResumes);
+
+      if (expiryTimer !== null) {
+        window.clearTimeout(expiryTimer);
+      }
+
+      document.removeEventListener(
+        "visibilitychange",
+        checkExpiryWhenPageResumes,
+      );
+
       authListener.subscription.unsubscribe();
     };
-  }, [loadData, notify, router, writeNotification]);
+  }, [loadData, notify, router]);
+
+  // =========================================
+  // 6. REALTIME WORKSPACE NOTIFICATIONS
+  // =========================================
+
+  useEffect(() => {
+    if (!session || role !== "admin") return;
+
+    const supabase = supabaseRef.current;
+    if (!supabase) return;
+
+    const channel = supabase
+      .channel(`workspace-notifications-${session.user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "workspace_notifications",
+        },
+        () => {
+          void loadData(session.user.id);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [session, role, loadData]);
 
   useEffect(() => {
     setBootRole(readLoginType());
@@ -212,27 +544,59 @@ export default function Dashboard({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!toast) return;
-    const timeout = window.setTimeout(() => setToast(null), 4200);
+
+    const timeout = window.setTimeout(
+      () => setToast(null),
+      4200,
+    );
+
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
+  // =========================================
+  // 7. CREATE USER
+  // =========================================
+
   async function createUser(input: UserInput) {
     const supabase = supabaseRef.current;
+
     if (!supabase || role !== "admin") return;
-    if (!input.name || input.name.length > 100 || !input.email || input.email.length > 150) {
+
+    if (
+      !input.name ||
+      input.name.length > 100 ||
+      !input.email ||
+      input.email.length > 150
+    ) {
       notify("error", "Enter a name and a valid email address.");
       return;
     }
 
     setBusy(true);
+
     try {
-      const { data, error } = await supabase.from("users").insert({ name: input.name, email: input.email })
-        .select(userSelect).single();
+      const { data, error } = await supabase
+        .from("users")
+        .insert({
+          name: input.name,
+          email: input.email,
+        })
+        .select(userSelect)
+        .single();
+
       if (error) throw error;
+
       setUsers((current) => [data as UserRow, ...current]);
       setDialog(null);
+
       notify("success", "Directory identity added.");
-      if (session) void writeNotification(session.user.id, "workspace", "identity_created", "Identity added", `${input.name} was added to the identity registry.`, "/identityregistry");
+
+      void writeWorkspaceNotification(
+        "identity_created",
+        "Identity added",
+        `${input.name} was added to the identity registry.`,
+        "/identityregistry",
+      );
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
@@ -240,47 +604,109 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     }
   }
 
+  // =========================================
+  // 8. UPDATE USER
+  // =========================================
+
   async function updateUser(user: UserRow, input: UserInput) {
     const supabase = supabaseRef.current;
+
     if (!supabase || role !== "admin") return;
+
     if (!input.name || input.name.length > 100) {
       notify("error", "Enter a valid name.");
       return;
     }
 
     setBusy(true);
+
     try {
-      const { data, error } = await supabase.from("users").update({ name: input.name }).eq("id", user.id)
-        .select(userSelect).single();
+      const { data, error } = await supabase
+        .from("users")
+        .update({ name: input.name })
+        .eq("id", user.id)
+        .select(userSelect)
+        .single();
+
       if (error) throw error;
-      setUsers((current) => current.map((row) => row.id === data.id ? data as UserRow : row));
+
+      setUsers((current) =>
+        current.map((row) =>
+          row.id === data.id ? (data as UserRow) : row,
+        ),
+      );
+
       setDialog(null);
       notify("success", "Identity updated.");
-      if (session) void writeNotification(session.user.id, "workspace", "identity_updated", "Identity updated", `${data.name} was updated in the identity registry.`, "/identityregistry");
+
+      void writeWorkspaceNotification(
+        "identity_updated",
+        "Identity updated",
+        `${data.name} was updated in the identity registry.`,
+        "/identityregistry",
+      );
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
       setBusy(false);
     }
   }
+
+  // =========================================
+  // 9. DELETE USER
+  // =========================================
 
   async function deleteUser(user: UserRow) {
     const supabase = supabaseRef.current;
+
     if (!supabase || role !== "admin") return;
+
     setBusy(true);
+
     try {
       if (user.auth_user_id) {
-        const response = await fetch(`/api/admin/users/${user.auth_user_id}`, { method: "DELETE" });
-        const result = await response.json().catch(() => ({})) as { error?: string };
-        if (!response.ok) throw new Error(result.error || "Could not delete the account.");
+        const response = await fetch(
+          `/api/admin/users/${user.auth_user_id}`,
+          { method: "DELETE" },
+        );
+
+        const result = (await response
+          .json()
+          .catch(() => ({}))) as { error?: string };
+
+        if (!response.ok) {
+          throw new Error(
+            result.error || "Could not delete the account.",
+          );
+        }
       } else {
-        const { error } = await supabase.from("users").delete().eq("id", user.id);
+        const { error } = await supabase
+          .from("users")
+          .delete()
+          .eq("id", user.id);
+
         if (error) throw error;
       }
-      setUsers((current) => current.filter((row) => row.id !== user.id));
+
+      setUsers((current) =>
+        current.filter((row) => row.id !== user.id),
+      );
+
       setDialog(null);
-      notify("success", user.auth_user_id ? "Account, face profile, and linked identity data deleted." : "Directory identity deleted.");
-      if (session) void writeNotification(session.user.id, "workspace", "identity_deleted", "Identity removed", `${user.name} was removed from the identity registry.`, "/identityregistry");
+
+      notify(
+        "success",
+        user.auth_user_id
+          ? "Account, face profile, and linked identity data deleted."
+          : "Directory identity deleted.",
+      );
+
+      void writeWorkspaceNotification(
+        "identity_deleted",
+        "Identity removed",
+        `${user.name} was removed from the identity registry.`,
+        "/identityregistry",
+      );
     } catch (error) {
       notify("error", getErrorMessage(error));
     } finally {
@@ -288,139 +714,422 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     }
   }
 
+  // =========================================
+  // 10. CHANGE USER ROLE
+  // =========================================
+
   async function setUserRole(user: UserRow, newRole: AppRole) {
     const supabase = supabaseRef.current;
-    if (!supabase || role !== "admin" || !user.auth_user_id || user.role === newRole) return;
+
+    if (
+      !supabase ||
+      role !== "admin" ||
+      !user.auth_user_id ||
+      user.role === newRole
+    ) {
+      return;
+    }
+
     setBusy(true);
+
     try {
-      const { error } = await supabase.rpc("set_user_role", { target_user_id: user.auth_user_id, new_role: newRole });
+      const { error } = await supabase.rpc("set_user_role", {
+        target_user_id: user.auth_user_id,
+        new_role: newRole,
+      });
+
       if (error) throw error;
-      setUsers((current) => current.map((row) => row.id === user.id ? { ...row, role: newRole } : row));
-      notify("success", `${user.name} is now ${newRole === "admin" ? "an admin" : "a user"}.`);
-      if (session) void writeNotification(session.user.id, "workspace", "access_role_changed", "Access role changed", `${user.name}'s role was changed to ${newRole}.`, "/identityregistry");
+
+      setUsers((current) =>
+        current.map((row) =>
+          row.id === user.id
+            ? { ...row, role: newRole }
+            : row,
+        ),
+      );
+
+      notify(
+        "success",
+        `${user.name} is now ${newRole === "admin" ? "an admin" : "a user"}.`,
+      );
+
+      void writeWorkspaceNotification(
+        "access_role_changed",
+        "Access role changed",
+        `${user.name}'s role was changed to ${newRole}.`,
+        "/identityregistry",
+      );
+
       if (user.auth_user_id === session?.user.id) {
         setRole(newRole);
-        if (newRole !== "admin" && (activeTab === "users" || activeTab === "setting")) router.replace("/home");
-        void loadData(session.user.id);
+
+        if (
+          newRole !== "admin" &&
+          (activeTab === "users" || activeTab === "setting")
+        ) {
+          router.replace("/home");
+        }
+
+        if (session) {
+          void loadData(session.user.id);
+        }
       }
     } catch (error) {
       notify("error", getErrorMessage(error));
-      if (session) void loadData(session.user.id);
+
+      if (session) {
+        void loadData(session.user.id);
+      }
     } finally {
       setBusy(false);
     }
   }
+
+  // =========================================
+  // 11. SIGN OUT
+  // =========================================
 
   async function signOut() {
     const supabase = supabaseRef.current;
     if (!supabase) return;
-    if (session) await writeNotification(session.user.id, "security", "sign_out", "Signed out", "Your DeepFaces session was signed out.", "/login");
+
+    if (session) {
+      await writeNotification(
+        session.user.id,
+        "security",
+        "sign_out",
+        "Signed out",
+        "Your DeepFaces session was signed out.",
+        "/login",
+      );
+    }
+
     const { error } = await supabase.auth.signOut();
-    if (error) notify("error", error.message);
-    else router.replace("/login");
+
+    if (error) {
+      notify("error", error.message);
+    } else {
+      router.replace("/login");
+    }
   }
 
-  async function saveProfile(name: string, avatar: File | null): Promise<boolean> {
+  // =========================================
+  // 12. SAVE PROFILE
+  // =========================================
+
+  async function saveProfile(
+    name: string,
+    avatar: File | null,
+  ): Promise<boolean> {
     const supabase = supabaseRef.current;
+
     if (!supabase || !session) return false;
+
     const normalizedName = name.trim();
+
     if (!normalizedName || normalizedName.length > 100) {
-      notify("error", "Enter a display name with no more than 100 characters.");
+      notify(
+        "error",
+        "Enter a display name with no more than 100 characters.",
+      );
       return false;
     }
-    if (avatar && (avatar.type !== "image/jpeg" || avatar.size > 5 * 1024 * 1024)) {
-      notify("error", "The cropped profile photo must be a JPEG smaller than 5 MB.");
+
+    if (
+      avatar &&
+      (avatar.type !== "image/jpeg" ||
+        avatar.size > 5 * 1024 * 1024)
+    ) {
+      notify(
+        "error",
+        "The cropped profile photo must be a JPEG smaller than 5 MB.",
+      );
       return false;
     }
 
     setProfileBusy(true);
+
     try {
       let nextAvatarUrl: string | null = null;
+
       if (avatar) {
         const filePath = `${session.user.id}/avatar`;
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from("avatars")
-          .upload(filePath, avatar, {
-            cacheControl: "3600",
-            contentType: avatar.type,
-            upsert: true,
-          });
+
+        const { data: uploadData, error: uploadError } =
+          await supabase.storage
+            .from("avatars")
+            .upload(filePath, avatar, {
+              cacheControl: "3600",
+              contentType: avatar.type,
+              upsert: true,
+            });
+
         if (uploadError) throw uploadError;
-        const { data: publicData } = supabase.storage.from("avatars").getPublicUrl(uploadData.path);
+
+        const { data: publicData } = supabase.storage
+          .from("avatars")
+          .getPublicUrl(uploadData.path);
+
         nextAvatarUrl = `${publicData.publicUrl}?v=${Date.now()}`;
       }
 
-      const { data: updatedProfile, error: profileError } = await supabase
-        .from("users")
-        .update({ name: normalizedName })
-        .eq("auth_user_id", session.user.id)
-        .select(userSelect)
-        .single();
+      const { data: updatedProfile, error: profileError } =
+        await supabase
+          .from("users")
+          .update({ name: normalizedName })
+          .eq("auth_user_id", session.user.id)
+          .select(userSelect)
+          .single();
+
       if (profileError) throw profileError;
 
-      const updatedMetadata: Record<string, string> = { name: normalizedName };
-      if (nextAvatarUrl) updatedMetadata.avatar_url = nextAvatarUrl;
-      const { data: authData, error: authError } = await supabase.auth.updateUser({ data: updatedMetadata });
+      const updatedMetadata: Record<string, string> = {
+        name: normalizedName,
+      };
+
+      if (nextAvatarUrl) {
+        updatedMetadata.avatar_url = nextAvatarUrl;
+      }
+
+      const { data: authData, error: authError } =
+        await supabase.auth.updateUser({
+          data: updatedMetadata,
+        });
+
       if (authError) throw authError;
 
-      setUsers((current) => current.map((user) => user.auth_user_id === session.user.id ? updatedProfile as UserRow : user));
+      setUsers((current) =>
+        current.map((user) =>
+          user.auth_user_id === session.user.id
+            ? (updatedProfile as UserRow)
+            : user,
+        ),
+      );
+
       if (authData.user) {
-        setSession((current) => current ? { ...current, user: authData.user } : current);
+        setSession((current) =>
+          current
+            ? { ...current, user: authData.user! }
+            : current,
+        );
       }
-      notify("success", avatar ? "Profile changes and cropped picture saved." : "Profile changes saved.");
-      void writeNotification(session.user.id, "security", "profile_updated", "Profile updated", "Your username or profile picture was changed.", "/setting");
+
+      notify(
+        "success",
+        avatar
+          ? "Profile changes and cropped picture saved."
+          : "Profile changes saved.",
+      );
+
+      void writeNotification(
+        session.user.id,
+        "security",
+        "profile_updated",
+        "Profile updated",
+        "Your username or profile picture was changed.",
+        "/setting",
+      );
+
       return true;
     } catch (error) {
       const message = getErrorMessage(error);
-      notify("error", message.toLowerCase().includes("bucket not found")
-        ? 'The "avatars" storage bucket is missing. Create it in Supabase Storage, then try again.'
-        : message);
+
+      notify(
+        "error",
+        message.toLowerCase().includes("bucket not found")
+          ? 'The "avatars" storage bucket is missing. Create it in Supabase Storage, then try again.'
+          : message,
+      );
+
       return false;
     } finally {
       setProfileBusy(false);
     }
   }
 
+  // =========================================
+  // 13. NAVIGATION
+  // =========================================
+
   function navigate(tab: AppTab) {
-    if (role !== "admin" && (tab === "users" || tab === "setting")) return;
     const nextPath = workspaceTabPaths[tab];
+
+    if (typeof nextPath !== "string") {
+      console.error("Route is missing for:", tab);
+      return;
+    }
+
+    if (
+      role !== "admin" &&
+      (tab === "users" || tab === "setting")
+    ) {
+      return;
+    }
+
     if (pathname === nextPath) return;
+
     router.push(nextPath);
   }
 
+  // =========================================
+  // 14. MARK ONE NOTIFICATION AS READ
+  // =========================================
+
   async function markNotificationRead(notificationId: string) {
     const supabase = supabaseRef.current;
-    if (!supabase) return;
+    if (!supabase || !session) return;
+
+    const notification = notifications.find(
+      (row) => row.id === notificationId,
+    );
+
+    if (!notification || notification.read_at) return;
+
     const readAt = new Date().toISOString();
-    const { error } = await supabase.from("notifications").update({ read_at: readAt }).eq("id", notificationId);
-    if (error) {
+
+    try {
+      if (notification.category === "workspace") {
+        if (role !== "admin") return;
+
+        const { error } = await supabase
+          .from("workspace_notification_reads")
+          .upsert(
+            {
+              notification_id: notificationId,
+              user_id: session.user.id,
+              read_at: readAt,
+            },
+            {
+              onConflict: "notification_id,user_id",
+            },
+          );
+
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("notifications")
+          .update({ read_at: readAt })
+          .eq("id", notificationId)
+          .eq("user_id", session.user.id)
+          .eq("category", "security");
+
+        if (error) throw error;
+      }
+
+      setNotifications((current) =>
+        current.map((row) =>
+          row.id === notificationId
+            ? { ...row, read_at: readAt }
+            : row,
+        ),
+      );
+    } catch (error) {
       notify("error", getErrorMessage(error));
-      return;
     }
-    setNotifications((current) => current.map((row) => row.id === notificationId ? { ...row, read_at: readAt } : row));
   }
+
+  // =========================================
+  // 15. MARK ALL NOTIFICATIONS AS READ
+  // =========================================
 
   async function markAllNotificationsRead() {
     const supabase = supabaseRef.current;
-    if (!supabase) return;
+    if (!supabase || !session) return;
+
     const readAt = new Date().toISOString();
-    let updateQuery = supabase.from("notifications").update({ read_at: readAt }).is("read_at", null);
-    if (role !== "admin") updateQuery = updateQuery.eq("category", "security");
-    const { error } = await updateQuery;
-    if (error) {
+
+    try {
+      // Personal security notifications
+
+      let securityQuery = supabase
+        .from("notifications")
+        .update({ read_at: readAt })
+        .eq("user_id", session.user.id)
+        .eq("category", "security")
+        .is("read_at", null);
+
+      const { error: securityError } = await securityQuery;
+
+      if (securityError) throw securityError;
+
+      // Shared workspace notifications:
+      // Only this admin's read status is changed.
+
+      if (role === "admin") {
+        const unreadWorkspace = notifications.filter(
+          (item) =>
+            item.category === "workspace" &&
+            !item.read_at,
+        );
+
+        if (unreadWorkspace.length > 0) {
+          const rows = unreadWorkspace.map((item) => ({
+            notification_id: item.id,
+            user_id: session.user.id,
+            read_at: readAt,
+          }));
+
+          const { error: workspaceError } = await supabase
+            .from("workspace_notification_reads")
+            .upsert(rows, {
+              onConflict: "notification_id,user_id",
+            });
+
+          if (workspaceError) throw workspaceError;
+        }
+      }
+
+      setNotifications((current) =>
+        current.map((row) =>
+          row.read_at ? row : { ...row, read_at: readAt },
+        ),
+      );
+    } catch (error) {
       notify("error", getErrorMessage(error));
-      return;
     }
-    setNotifications((current) => current.map((row) => row.read_at ? row : { ...row, read_at: readAt }));
   }
 
-  async function deleteNotification(notificationId: string): Promise<boolean> {
+  // =========================================
+  // 16. DELETE NOTIFICATION
+  // =========================================
+
+  async function deleteNotification(
+    notificationId: string,
+  ): Promise<boolean> {
     const supabase = supabaseRef.current;
-    if (!supabase) return false;
+    if (!supabase || !session) return false;
+
+    const notification = notifications.find(
+      (row) => row.id === notificationId,
+    );
+
+    if (!notification) return false;
+
     try {
-      const { error } = await supabase.from("notifications").delete().eq("id", notificationId);
-      if (error) throw error;
-      setNotifications((current) => current.filter((row) => row.id !== notificationId));
+      if (notification.category === "workspace") {
+        if (role !== "admin") return false;
+
+        const { error } = await supabase
+          .from("workspace_notifications")
+          .delete()
+          .eq("id", notificationId);
+
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from("notifications")
+          .delete()
+          .eq("id", notificationId)
+          .eq("user_id", session.user.id)
+          .eq("category", "security");
+
+        if (error) throw error;
+      }
+
+      setNotifications((current) =>
+        current.filter((row) => row.id !== notificationId),
+      );
+
       return true;
     } catch (error) {
       notify("error", getErrorMessage(error));
@@ -428,9 +1137,18 @@ export default function Dashboard({ children }: { children: ReactNode }) {
     }
   }
 
+  // =========================================
+  // 17. AUTH LOADING
+  // =========================================
+
   if (!authReady) {
-    const isWorkspaceRoute = Object.values(workspaceTabPaths).includes(pathname ?? "");
-    if (!isWorkspaceRoute) return <AuthLoadingSkeleton />;
+    const isWorkspaceRoute = Object.values(
+      workspaceTabPaths,
+    ).includes(pathname ?? "");
+
+    if (!isWorkspaceRoute) {
+      return <AuthLoadingSkeleton />;
+    }
 
     return (
       <DashboardShell
@@ -448,51 +1166,227 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         onSaveProfile={async () => false}
         onSignOut={() => {}}
       >
-        <main className={activeTab === "notifications" ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5" : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"}>
+        <main
+          className={
+            activeTab === "notifications"
+              ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5"
+              : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"
+          }
+        >
           <WorkspaceLoadingSkeleton activeTab={activeTab} />
         </main>
       </DashboardShell>
     );
   }
-  if (!session) return <AuthScreen initialMode="signin" />;
 
-  const currentProfile = users.find((user) => user.auth_user_id === session.user.id);
-  const displayName = currentProfile?.name || session.user.user_metadata?.name || session.user.email?.split("@")[0] || "there";
-  const visibleNotifications = role === "admin" ? notifications : notifications.filter((notification) => notification.category === "security");
+  if (!session) {
+    return <AuthScreen initialMode="signin" />;
+  }
+
+  // =========================================
+  // 18. DASHBOARD DISPLAY
+  // =========================================
+
+  const currentProfile = users.find(
+    (user) => user.auth_user_id === session.user.id,
+  );
+
+  const displayName =
+    currentProfile?.name ||
+    session.user.user_metadata?.name ||
+    session.user.email?.split("@")[0] ||
+    "there";
+
+  const visibleNotifications =
+    role === "admin"
+      ? notifications
+      : notifications.filter(
+          (notification) =>
+            notification.category === "security",
+        );
+
   return (
-    <WorkspacePageProvider value={{
-      notifications,
-      loading: loadingData,
-      role,
-      onMarkRead: (id) => void markNotificationRead(id),
-      onMarkAllRead: () => void markAllNotificationsRead(),
-      onDelete: deleteNotification,
-    }}>
-    <DashboardShell activeTab={activeTab} role={role} displayName={displayName} email={session.user.email || ""} avatarUrl={typeof session.user.user_metadata?.avatar_url === "string" ? session.user.user_metadata.avatar_url : null} profileBusy={profileBusy} unreadNotificationCount={visibleNotifications.filter((notification) => !notification.read_at).length} notifications={visibleNotifications} loadingNotifications={loadingData} onNavigate={navigate} onSaveProfile={saveProfile} onSignOut={signOut}>
-      <main className={activeTab === "notifications" ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5" : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"}>
-        {dataError && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><div className="flex items-center gap-2"><Database size={17} /><span>{dataError}</span></div><button type="button" onClick={() => void loadData(session.user.id)} className="font-semibold underline underline-offset-2">Retry</button></div>}
+    <WorkspacePageProvider
+      value={{
+        notifications,
+        loading: loadingData,
+        role,
+        onMarkRead: (id) =>
+          void markNotificationRead(id),
+        onMarkAllRead: () =>
+          void markAllNotificationsRead(),
+        onDelete: deleteNotification,
+      }}
+    >
+      <DashboardShell
+        activeTab={activeTab}
+        role={role}
+        displayName={displayName}
+        email={session.user.email || ""}
+        avatarUrl={
+          typeof session.user.user_metadata?.avatar_url === "string"
+            ? session.user.user_metadata.avatar_url
+            : null
+        }
+        profileBusy={profileBusy}
+        unreadNotificationCount={visibleNotifications.filter(
+          (notification) => !notification.read_at,
+        ).length}
+        notifications={visibleNotifications}
+        loadingNotifications={loadingData}
+        onNavigate={navigate}
+        onSaveProfile={saveProfile}
+        onSignOut={signOut}
+      >
+        <main
+          className={
+            activeTab === "notifications"
+              ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5"
+              : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"
+          }
+        >
+          {dataError && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+              <div className="flex items-center gap-2">
+                <Database size={17} />
+                <span>{dataError}</span>
+              </div>
 
-        {loadingData && (activeTab === "overview" || activeTab === "notifications" || activeTab === "users") ? <WorkspaceLoadingSkeleton activeTab={activeTab} /> : (
-          <>
-            {activeTab === "overview" && <OverviewPage notifications={visibleNotifications} users={users} loading={loadingData} isAdmin={role === "admin"} faceEnrolled={Boolean(faceEnrolledAt)} onCreateUser={() => setDialog({ kind: "create-user" })} onNavigateNotifications={() => navigate("notifications")} onNavigateUsers={() => navigate("users")} onNavigateFace={() => navigate("face")} />}
-            {activeTab === "users" && role === "admin" && <UserList users={users} loading={loadingData} onCreate={() => setDialog({ kind: "create-user" })} onUpdate={(user) => setDialog({ kind: "update-user", user })} onDelete={(user) => setDialog({ kind: "delete-user", user })} onSetRole={(user, nextRole) => void setUserRole(user, nextRole)} />}
-            {(activeTab === "notifications" || activeTab === "about" || activeTab === "setting") && children}
-            {activeTab === "face" && <FaceEnrollment enrolledAt={faceEnrolledAt} onEnrolled={(createdAt) => {
-              const wasEnrolled = Boolean(faceEnrolledAt);
-              setFaceEnrolledAt(createdAt);
-              setUsers((current) => current.map((user) => user.auth_user_id === session.user.id ? { ...user, face_enrolled_at: createdAt } : user));
-              void writeNotification(session.user.id, "security", wasEnrolled ? "face_profile_replaced" : "face_profile_enrolled", wasEnrolled ? "Face profile replaced" : "Face profile enrolled", wasEnrolled ? "Your saved face profile was replaced." : "A face profile was enrolled on your account.", "/faceenrollment");
-            }} />}
-            {activeTab === "search" && <FaceRecognization />}
-          </>
+              <button
+                type="button"
+                onClick={() => void loadData(session.user.id)}
+                className="font-semibold underline underline-offset-2"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {loadingData &&
+          (activeTab === "overview" ||
+            activeTab === "notifications" ||
+            activeTab === "users") ? (
+            <WorkspaceLoadingSkeleton activeTab={activeTab} />
+          ) : (
+            <>
+              {activeTab === "overview" && (
+                <OverviewPage
+                  notifications={visibleNotifications}
+                  users={users}
+                  loading={loadingData}
+                  isAdmin={role === "admin"}
+                  faceEnrolled={Boolean(faceEnrolledAt)}
+                  onCreateUser={() =>
+                    setDialog({ kind: "create-user" })
+                  }
+                  onNavigateNotifications={() =>
+                    navigate("notifications")
+                  }
+                  onNavigateUsers={() => navigate("users")}
+                  onNavigateFace={() => navigate("face")}
+                />
+              )}
+
+              {activeTab === "users" && role === "admin" && (
+                <UserList
+                  users={users}
+                  loading={loadingData}
+                  onCreate={() =>
+                    setDialog({ kind: "create-user" })
+                  }
+                  onUpdate={(user) =>
+                    setDialog({ kind: "update-user", user })
+                  }
+                  onDelete={(user) =>
+                    setDialog({ kind: "delete-user", user })
+                  }
+                  onSetRole={(user, nextRole) =>
+                    void setUserRole(user, nextRole)
+                  }
+                />
+              )}
+
+              {(activeTab === "notifications" ||
+                activeTab === "about" ||
+                activeTab === "setting" ||
+                activeTab === "video-search") &&
+                children}
+
+              {activeTab === "face" && (
+                <FaceEnrollment
+                  enrolledAt={faceEnrolledAt}
+                  onEnrolled={(createdAt) => {
+                    const wasEnrolled = Boolean(faceEnrolledAt);
+
+                    setFaceEnrolledAt(createdAt);
+
+                    setUsers((current) =>
+                      current.map((user) =>
+                        user.auth_user_id === session.user.id
+                          ? { ...user, face_enrolled_at: createdAt }
+                          : user,
+                      ),
+                    );
+
+                    void writeNotification(
+                      session.user.id,
+                      "security",
+                      wasEnrolled
+                        ? "face_profile_replaced"
+                        : "face_profile_enrolled",
+                      wasEnrolled
+                        ? "Face profile replaced"
+                        : "Face profile enrolled",
+                      wasEnrolled
+                        ? "Your saved face profile was replaced."
+                        : "A face profile was enrolled on your account.",
+                      "/faceenrollment",
+                    );
+                  }}
+                />
+              )}
+
+              {activeTab === "search" && (
+                <FaceRecognization />
+              )}
+            </>
+          )}
+        </main>
+
+        {dialog?.kind === "create-user" && role === "admin" && (
+          <CreateUserDialog
+            busy={busy}
+            onClose={() => setDialog(null)}
+            onCreate={createUser}
+          />
         )}
-      </main>
 
-      {dialog?.kind === "create-user" && role === "admin" && <CreateUserDialog busy={busy} onClose={() => setDialog(null)} onCreate={createUser} />}
-      {dialog?.kind === "update-user" && role === "admin" && <UpdateUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onUpdate={(input) => updateUser(dialog.user, input)} />}
-      {dialog?.kind === "delete-user" && role === "admin" && <DeleteUserDialog user={dialog.user} busy={busy} onClose={() => setDialog(null)} onConfirm={() => void deleteUser(dialog.user)} />}
-      {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
-    </DashboardShell>
+        {dialog?.kind === "update-user" && role === "admin" && (
+          <UpdateUserDialog
+            user={dialog.user}
+            busy={busy}
+            onClose={() => setDialog(null)}
+            onUpdate={(input) =>
+              updateUser(dialog.user, input)
+            }
+          />
+        )}
+
+        {dialog?.kind === "delete-user" && role === "admin" && (
+          <DeleteUserDialog
+            user={dialog.user}
+            busy={busy}
+            onClose={() => setDialog(null)}
+            onConfirm={() =>
+              void deleteUser(dialog.user)
+            }
+          />
+        )}
+
+        {toast && (
+          <Toast toast={toast} onClose={() => setToast(null)} />
+        )}
+      </DashboardShell>
     </WorkspacePageProvider>
   );
 }

@@ -1,58 +1,124 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { addDays, format, formatDistanceToNow, isValid, parseISO } from "date-fns";
-import { Bell, Building2, Check, CheckCheck, Clock3, Eye, LoaderCircle, ShieldAlert, Trash2 } from "lucide-react";
-import type { AppRole, NotificationCategory, NotificationRow } from "@/types";
-import { ConfirmDeleteDialog, EmptyState, ModalFrame } from "@/components/ui";
+import { useMemo, useState } from "react";
+
+import {
+  addDays,
+  format,
+  formatDistanceToNow,
+  isValid,
+  parseISO,
+} from "date-fns";
+
+import {
+  Bell,
+  Building2,
+  Check,
+  CheckCheck,
+  Clock3,
+  Eye,
+  LoaderCircle,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react";
+
+import type { NotificationCategory, NotificationRow } from "@/types";
+
+import {
+  ConfirmDeleteDialog,
+  EmptyState,
+  ModalFrame,
+} from "@/components/ui";
+
 import { Skeleton } from "@/components/ui/skeleton";
-import { readLoginType } from "@/lib/login-type";
+
 import { useWorkspacePage } from "@/components/workspace-page-context";
 
 type Filter = "all" | NotificationCategory;
 
 export default function NotificationsPage() {
-  const { notifications, loading, role, onMarkRead, onMarkAllRead, onDelete } = useWorkspacePage();
+  const {
+    notifications,
+    loading,
+    role,
+    onMarkRead,
+    onMarkAllRead,
+    onDelete,
+  } = useWorkspacePage();
+
   const [filter, setFilter] = useState<Filter>("all");
-  const [loginType, setLoginType] = useState<AppRole>("user");
+
   const [preview, setPreview] = useState<NotificationRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<NotificationRow | null>(null);
-  const [deletingNotificationId, setDeletingNotificationId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const storedLoginType = readLoginType();
-    setLoginType(role === "admin" && storedLoginType === "admin" ? "admin" : "user");
-  }, [role]);
+  const [deleteTarget, setDeleteTarget] =
+    useState<NotificationRow | null>(null);
 
-  const isAdmin = loginType === "admin";
-  const scopedNotifications = useMemo(
-    () => isAdmin ? notifications : notifications.filter((notification) => notification.category === "security"),
-    [isAdmin, notifications],
-  );
-  const unreadCount = scopedNotifications.filter((notification) => !notification.read_at).length;
-  const activeFilter = isAdmin ? filter : "security";
-  const visibleNotifications = useMemo(
-    () => scopedNotifications.filter((notification) => activeFilter === "all" || notification.category === activeFilter),
-    [activeFilter, scopedNotifications],
-  );
-  const filters: Filter[] = isAdmin ? ["all", "security", "workspace"] : ["security"];
+  const [deletingNotificationId, setDeletingNotificationId] =
+    useState<string | null>(null);
+
+  // Use the actual role loaded from Supabase.
+  const isAdmin = role === "admin";
+
+  // Admins can see both security and workspace notifications.
+  // Normal users can only see their own security notifications.
+  const scopedNotifications = useMemo(() => {
+    if (isAdmin) {
+      return notifications;
+    }
+
+    return notifications.filter(
+      (notification) => notification.category === "security"
+    );
+  }, [isAdmin, notifications]);
+
+  const unreadCount = scopedNotifications.filter(
+    (notification) => !notification.read_at
+  ).length;
+
+  // Normal users are restricted to security notifications.
+  const activeFilter: Filter = isAdmin ? filter : "security";
+
+  const visibleNotifications = useMemo(() => {
+    return scopedNotifications.filter((notification) => {
+      return (
+        activeFilter === "all" ||
+        notification.category === activeFilter
+      );
+    });
+  }, [activeFilter, scopedNotifications]);
+
+  const filters: Filter[] = isAdmin
+    ? ["all", "security", "workspace"]
+    : ["security"];
 
   function previewNotification(notification: NotificationRow) {
     if (!notification.read_at) {
-      setPreview({ ...notification, read_at: new Date().toISOString() });
-      onMarkRead(notification.id);
+      const updatedNotification = {
+        ...notification,
+        read_at: new Date().toISOString(),
+      };
+
+      setPreview(updatedNotification);
+      void onMarkRead(notification.id);
       return;
     }
+
     setPreview(notification);
   }
 
   async function confirmDeleteNotification() {
     if (!deleteTarget) return;
+
     setDeletingNotificationId(deleteTarget.id);
+
     try {
       const deleted = await onDelete(deleteTarget.id);
+
       if (deleted) {
-        if (preview?.id === deleteTarget.id) setPreview(null);
+        if (preview?.id === deleteTarget.id) {
+          setPreview(null);
+        }
+
         setDeleteTarget(null);
       }
     } finally {
@@ -62,100 +128,398 @@ export default function NotificationsPage() {
 
   return (
     <section className="flex min-h-[calc(100vh-6.5rem)] w-full flex-col overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-sm shadow-slate-200/30 dark:border-slate-700 dark:bg-slate-950 dark:shadow-black/20">
+
+      {/* Header */}
       <div className="flex flex-col gap-5 border-b border-slate-100 bg-gradient-to-r from-white via-white to-blue-50/60 px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-7 dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
+
         <div>
-          <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">Account activity · 15 day timeline</p>
-          <h2 className="mt-1.5 text-2xl font-semibold tracking-[-0.04em] text-slate-900 dark:text-white">{isAdmin ? "Notification center" : "System alerts"}</h2>
-          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">{isAdmin ? "Security events and workspace changes linked to your admin account." : "Security alerts related to your account."}</p>
+          <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
+            Account activity · 15 day timeline
+          </p>
+
+          <h2 className="mt-1.5 text-2xl font-semibold tracking-[-0.04em] text-slate-900 dark:text-white">
+            {isAdmin ? "Notification center" : "System alerts"}
+          </h2>
+
+          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+            {isAdmin
+              ? "Security events and workspace changes linked to your admin account."
+              : "Security alerts related to your account."}
+          </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800"><p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">Unread</p><p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">{unreadCount}</p></div>
-          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800"><p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">Stored for</p><p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">15 days</p></div>
-          <button type="button" onClick={onMarkAllRead} disabled={!unreadCount} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#10243a] px-3.5 text-xs font-semibold text-white transition hover:bg-[#183552] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-blue-700 dark:hover:bg-blue-600"><CheckCheck size={14} /> Mark all read</button>
-        </div>
-      </div>
 
-      <div role="tablist" aria-label="Filter notifications" className="flex gap-1 border-b border-slate-100 px-5 py-3 sm:px-8 dark:border-slate-700">
-        {filters.map((value) => (
-          <button key={value} type="button" role="tab" aria-selected={isAdmin ? filter === value : value === "security"} onClick={() => setFilter(value)} className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize transition ${(isAdmin ? filter === value : value === "security") ? "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200" : "text-slate-600 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"}`}>
-            {value === "all" ? "All alerts" : value === "security" ? "System alerts" : "Workspace alerts"}
+          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800">
+            <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">
+              Unread
+            </p>
+
+            <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
+              {unreadCount}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800">
+            <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">
+              Stored for
+            </p>
+
+            <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
+              15 days
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void onMarkAllRead()}
+            disabled={!unreadCount}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#10243a] px-3.5 text-xs font-semibold text-white transition hover:bg-[#183552] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-blue-700 dark:hover:bg-blue-600"
+          >
+            <CheckCheck size={14} />
+            Mark all read
           </button>
-        ))}
+
+        </div>
       </div>
 
+      {/* Filters */}
+      <div
+        role="tablist"
+        aria-label="Filter notifications"
+        className="flex gap-1 border-b border-slate-100 px-5 py-3 sm:px-8 dark:border-slate-700"
+      >
+        {filters.map((value) => {
+          const selected = activeFilter === value;
+
+          return (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setFilter(value)}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize transition ${
+                selected
+                  ? "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              }`}
+            >
+              {value === "all"
+                ? "All alerts"
+                : value === "security"
+                  ? "System alerts"
+                  : "Workspace alerts"}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Notification List */}
       {loading && notifications.length === 0 ? (
-        <div className="space-y-3 p-5 sm:p-6" role="status" aria-label="Loading notifications">
-          <Skeleton className="h-[76px] rounded-xl dark:bg-slate-800" /><Skeleton className="h-[76px] rounded-xl dark:bg-slate-800" /><Skeleton className="h-[76px] rounded-xl dark:bg-slate-800" />
+
+        <div
+          className="space-y-3 p-5 sm:p-6"
+          role="status"
+          aria-label="Loading notifications"
+        >
+          <Skeleton className="h-[76px] rounded-xl dark:bg-slate-800" />
+          <Skeleton className="h-[76px] rounded-xl dark:bg-slate-800" />
+          <Skeleton className="h-[76px] rounded-xl dark:bg-slate-800" />
         </div>
+
       ) : visibleNotifications.length ? (
+
         <ul className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
+
           {visibleNotifications.map((notification) => {
-            const Icon = notification.category === "security" ? ShieldAlert : Building2;
+            const Icon =
+              notification.category === "security"
+                ? ShieldAlert
+                : Building2;
+
             return (
-              <li key={notification.id} className={`flex items-start gap-3 px-5 py-5 transition sm:px-8 ${notification.read_at ? "bg-white dark:bg-slate-950" : "bg-blue-50/40 dark:bg-blue-950/30"}`}>
-                <span className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${notification.category === "security" ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300" : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"}`}><Icon size={18} /></span>
+              <li
+                key={notification.id}
+                className={`flex items-start gap-3 px-5 py-5 transition sm:px-8 ${
+                  notification.read_at
+                    ? "bg-white dark:bg-slate-950"
+                    : "bg-blue-50/40 dark:bg-blue-950/30"
+                }`}
+              >
+
+                <span
+                  className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${
+                    notification.category === "security"
+                      ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                      : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                  }`}
+                >
+                  <Icon size={18} />
+                </span>
+
                 <div className="min-w-0 flex-1">
+
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">{notification.title}</p>
-                    {!notification.read_at && <span className="size-1.5 rounded-full bg-blue-600" aria-label="Unread" />}
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">{notification.category === "security" ? "system" : "workspace"}</span>
+
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {notification.title}
+                    </p>
+
+                    {!notification.read_at && (
+                      <span
+                        className="size-1.5 rounded-full bg-blue-600"
+                        aria-label="Unread"
+                      />
+                    )}
+
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      {notification.category === "security"
+                        ? "system"
+                        : "workspace"}
+                    </span>
+
                   </div>
-                  <p className="mt-1 text-xs leading-5 text-slate-700 dark:text-slate-200">{notification.message}</p>
-                  <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400"><Clock3 size={12} /><time dateTime={notification.created_at} title={formatTimestamp(notification.created_at)}>{formatRelativeTime(notification.created_at)}</time></p>
+
+                  <p className="mt-1 text-xs leading-5 text-slate-700 dark:text-slate-200">
+                    {notification.message}
+                  </p>
+
+                  <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    <Clock3 size={12} />
+
+                    <time
+                      dateTime={notification.created_at}
+                      title={formatTimestamp(notification.created_at)}
+                    >
+                      {formatRelativeTime(notification.created_at)}
+                    </time>
+                  </p>
+
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {!notification.read_at && <button type="button" onClick={() => onMarkRead(notification.id)} className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"><Check size={12} /> Mark read</button>}
+
+                    {!notification.read_at && (
+                      <button
+                        type="button"
+                        onClick={() => void onMarkRead(notification.id)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                      >
+                        <Check size={12} />
+                        Mark read
+                      </button>
+                    )}
+
                   </div>
+
                 </div>
+
                 <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" onClick={() => previewNotification(notification)} title="Preview notification" aria-label={`Preview ${notification.title}`} className="rounded-lg p-2 text-slate-500 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950 dark:hover:text-blue-200"><Eye size={16} /></button>
-                  <button type="button" onClick={() => setDeleteTarget(notification)} title="Delete notification" aria-label={`Delete notification: ${notification.title}`} disabled={deletingNotificationId === notification.id} className="rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-rose-950 dark:hover:text-rose-300">{deletingNotificationId === notification.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}</button>
+
+                  <button
+                    type="button"
+                    onClick={() => previewNotification(notification)}
+                    title="Preview notification"
+                    aria-label={`Preview ${notification.title}`}
+                    className="rounded-lg p-2 text-slate-500 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950 dark:hover:text-blue-200"
+                  >
+                    <Eye size={16} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(notification)}
+                    title="Delete notification"
+                    aria-label={`Delete notification: ${notification.title}`}
+                    disabled={deletingNotificationId === notification.id}
+                    className="rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                  >
+                    {deletingNotificationId === notification.id ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={15} />
+                    )}
+                  </button>
+
                 </div>
+
               </li>
             );
           })}
+
         </ul>
+
       ) : (
-        <div className="flex flex-1 items-center justify-center p-8"><EmptyState title="You're all caught up" detail={isAdmin ? "Security and workspace alerts will appear here when activity is recorded." : "System security alerts for your account will appear here."} action={<span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-300"><Bell size={14} /> Alerts are kept for 15 days.</span>} /></div>
+
+        <div className="flex flex-1 items-center justify-center p-8">
+          <EmptyState
+            title="You're all caught up"
+            detail={
+              isAdmin
+                ? "Security and workspace alerts will appear here when activity is recorded."
+                : "System security alerts for your account will appear here."
+            }
+            action={
+              <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-300">
+                <Bell size={14} />
+                Alerts are kept for 15 days.
+              </span>
+            }
+          />
+        </div>
+
       )}
-      <footer className="border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-[10px] text-slate-500 sm:px-8 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">Showing {visibleNotifications.length} {visibleNotifications.length === 1 ? "alert" : "alerts"} from the last 15 days.</footer>
-      {preview && <NotificationPreview notification={preview} onClose={() => setPreview(null)} />}
-      {deleteTarget && <ConfirmDeleteDialog title="Delete notification?" message={<>“{deleteTarget.title}” will be permanently removed from your notification history.</>} busy={deletingNotificationId === deleteTarget.id} onClose={() => setDeleteTarget(null)} onConfirm={() => void confirmDeleteNotification()} />}
+
+      {/* Footer */}
+      <footer className="border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-[10px] text-slate-500 sm:px-8 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+        Showing {visibleNotifications.length}{" "}
+        {visibleNotifications.length === 1 ? "alert" : "alerts"} from the last 15 days.
+      </footer>
+
+      {/* Preview Modal */}
+      {preview && (
+        <NotificationPreview
+          notification={preview}
+          onClose={() => setPreview(null)}
+        />
+      )}
+
+      {/* Delete Confirmation */}
+      {deleteTarget && (
+        <ConfirmDeleteDialog
+          title="Delete notification?"
+          message={
+            <>
+              “{deleteTarget.title}” will be permanently removed from your
+              notification history.
+            </>
+          }
+          busy={deletingNotificationId === deleteTarget.id}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={() => void confirmDeleteNotification()}
+        />
+      )}
+
     </section>
   );
 }
 
-function NotificationPreview({ notification, onClose }: { notification: NotificationRow; onClose: () => void }) {
-  const Icon = notification.category === "security" ? ShieldAlert : Building2;
+function NotificationPreview({
+  notification,
+  onClose,
+}: {
+  notification: NotificationRow;
+  onClose: () => void;
+}) {
+  const Icon =
+    notification.category === "security" ? ShieldAlert : Building2;
+
   const expiryDate = parseISO(notification.created_at);
-  const expiresAt = isValid(expiryDate) ? format(addDays(expiryDate, 15), "PPpp") : "15 days after it was received";
+
+  const expiresAt = isValid(expiryDate)
+    ? format(addDays(expiryDate, 15), "PPpp")
+    : "15 days after it was received";
 
   return (
-    <ModalFrame title="Notification details" onClose={onClose} width="max-w-[560px]">
+    <ModalFrame
+      title="Notification details"
+      onClose={onClose}
+      width="max-w-[560px]"
+    >
       <div className="space-y-5 p-5 sm:p-6">
+
         <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
-          <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${notification.category === "security" ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300" : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"}`}><Icon size={19} /></span>
+
+          <span
+            className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${
+              notification.category === "security"
+                ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+            }`}
+          >
+            <Icon size={19} />
+          </span>
+
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.15em] text-slate-500 dark:text-slate-300">{notification.category === "security" ? "System alert" : "Workspace alert"}</p>
-            <h3 className="mt-1 text-base font-semibold text-slate-900 dark:text-white">{notification.title}</h3>
-            <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">Received {formatRelativeTime(notification.created_at)}</p>
+
+            <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.15em] text-slate-500 dark:text-slate-300">
+              {notification.category === "security"
+                ? "System alert"
+                : "Workspace alert"}
+            </p>
+
+            <h3 className="mt-1 text-base font-semibold text-slate-900 dark:text-white">
+              {notification.title}
+            </h3>
+
+            <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+              Received {formatRelativeTime(notification.created_at)}
+            </p>
+
           </div>
-          <span className={`mt-1 size-2 shrink-0 rounded-full ${notification.read_at ? "bg-slate-300" : "bg-blue-600"}`} aria-label={notification.read_at ? "Read" : "Unread"} />
+
+          <span
+            className={`mt-1 size-2 shrink-0 rounded-full ${
+              notification.read_at ? "bg-slate-300" : "bg-blue-600"
+            }`}
+            aria-label={notification.read_at ? "Read" : "Unread"}
+          />
+
         </div>
 
         <section>
-          <h4 className="text-xs font-semibold text-slate-600 dark:text-slate-300">Details</h4>
-          <p className="mt-2 whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{notification.message}</p>
+          <h4 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Details
+          </h4>
+
+          <p className="mt-2 whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+            {notification.message}
+          </p>
         </section>
 
         <dl className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800">
-          <div><dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Event</dt><dd className="mt-1 text-xs font-medium capitalize text-slate-800 dark:text-slate-100">{notification.event_type.replaceAll("_", " ")}</dd></div>
-          <div><dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Received</dt><dd className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-100">{formatTimestamp(notification.created_at)}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Stored until</dt><dd className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-100">{expiresAt}</dd></div>
+
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Event
+            </dt>
+
+            <dd className="mt-1 text-xs font-medium capitalize text-slate-800 dark:text-slate-100">
+              {notification.event_type.replaceAll("_", " ")}
+            </dd>
+          </div>
+
+          <div>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Received
+            </dt>
+
+            <dd className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-100">
+              {formatTimestamp(notification.created_at)}
+            </dd>
+          </div>
+
+          <div className="sm:col-span-2">
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Stored until
+            </dt>
+
+            <dd className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-100">
+              {expiresAt}
+            </dd>
+          </div>
+
         </dl>
 
         <div className="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-700">
-          <button type="button" onClick={onClose} className="inline-flex h-10 items-center justify-center rounded-xl bg-[#10243a] px-4 text-xs font-semibold text-white transition hover:bg-[#183552] dark:bg-blue-700 dark:hover:bg-blue-600">Close preview</button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-10 items-center justify-center rounded-xl bg-[#10243a] px-4 text-xs font-semibold text-white transition hover:bg-[#183552] dark:bg-blue-700 dark:hover:bg-blue-600"
+          >
+            Close preview
+          </button>
         </div>
+
       </div>
     </ModalFrame>
   );
@@ -163,10 +527,16 @@ function NotificationPreview({ notification, onClose }: { notification: Notifica
 
 function formatRelativeTime(value: string) {
   const date = parseISO(value);
-  return isValid(date) ? formatDistanceToNow(date, { addSuffix: true }) : "Recently";
+
+  return isValid(date)
+    ? formatDistanceToNow(date, { addSuffix: true })
+    : "Recently";
 }
 
 function formatTimestamp(value: string) {
   const date = parseISO(value);
-  return isValid(date) ? format(date, "PPpp") : "Unknown time";
+
+  return isValid(date)
+    ? format(date, "PPpp")
+    : "Unknown time";
 }

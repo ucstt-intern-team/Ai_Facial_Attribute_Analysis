@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import tempfile
 import json
 import logging
 import math
@@ -966,6 +968,381 @@ async def analyze_emotion(
             detail="Face analysis failed. Check the backend logs.",
         ) from error
 
+
+@app.post("/video/search")
+async def search_face_in_video(
+    reference_image: UploadFile = File(...),
+    video_file: UploadFile = File(...),
+    identity: tuple[str, Client] = Depends(authenticated_user),
+    api_secret: str | None = Header(default=None, alias="X-Face-API-Secret"),
+) -> dict[str, Any]:
+    """
+    Search for a reference person's face in a video.
+
+    Uses the existing Facenet512 and ArcFace models
+    and their configured Euclidean-distance thresholds.
+
+    Results are potential matches, not confirmed identity.
+    """
+
+    user_id, _ = identity
+
+    # 1. Internal API authentication
+    expected_secret = os.getenv("FACE_API_SECRET")
+
+    if not expected_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="Face API secret is not configured."
+        )
+
+    if not api_secret or not secrets.compare_digest(
+        api_secret, expected_secret
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid internal API credentials."
+        )
+
+    enforce_rate_limit(f"video-search:user:{user_id}", 5)
+
+    # 2. Upload limitations
+    MAX_VIDEO_BYTES = 100 * 1024 * 1024
+    MAX_VIDEO_DURATION = 120
+    SAMPLE_INTERVAL = 1.0
+    MAX_FACES_PER_FRAME = 10
+
+    if reference_image.content_type not in {
+        "image/jpeg", "image/png", "image/webp"
+    }:
+        raise HTTPException(
+            status_code=415,
+            detail="Reference image must be JPEG, PNG, or WebP."
+        )
+
+    if video_file.content_type not in {
+        "video/mp4", "video/quicktime"
+    }:
+        raise HTTPException(
+            status_code=415,
+            detail="Upload an MP4 or MOV video."
+        )
+
+    # 3. Read and validate reference image
+    raw_image = await reference_image.read(MAX_IMAGE_BYTES + 1)
+
+    reference = decode_image(raw_image)
+
+    settings = get_face_settings()
+    model_names = settings["embedding_models"]
+
+    # 4. Detect faces using the same preprocessing for both inputs
+    def extract_face_crops(image: np.ndarray) -> list[dict[str, Any]]:
+        try:
+            detected = DeepFace.extract_faces(
+                img_path=image,
+                detector_backend="retinaface",
+                enforce_detection=True,
+                align=True,
+                color_face="rgb",
+            )
+
+            results = []
+
+            for item in detected[:MAX_FACES_PER_FRAME]:
+                face = item.get("face")
+                region = item.get("facial_area") or {}
+
+                if face is None:
+                    continue
+
+                face_array = np.asarray(face)
+
+                if face_array.ndim != 3 or face_array.shape[2] != 3:
+                    continue
+
+                # DeepFace returns normalized RGB face crops.
+                if np.issubdtype(face_array.dtype, np.floating):
+                    face_array = np.clip(
+                        face_array * 255.0, 0, 255
+                    ).astype(np.uint8)
+                else:
+                    face_array = np.clip(
+                        face_array, 0, 255
+                    ).astype(np.uint8)
+
+                face_bgr = cv2.cvtColor(
+                    face_array, cv2.COLOR_RGB2BGR
+                )
+
+                if face_bgr.shape[0] < 32 or face_bgr.shape[1] < 32:
+                    continue
+
+                results.append({
+                    "crop": face_bgr,
+                    "region": {
+                        "x": int(region.get("x", 0)),
+                        "y": int(region.get("y", 0)),
+                        "w": int(region.get("w", 0)),
+                        "h": int(region.get("h", 0)),
+                    }
+                })
+
+            return results
+
+        except Exception as error:
+            logger.debug("Face detection skipped: %s", error)
+            return []
+
+    # 5. Reference image must contain exactly one face
+    reference_faces = extract_face_crops(reference)
+
+    if len(reference_faces) != 1:
+        raise HTTPException(
+            status_code=422,
+            detail="Reference image must contain exactly one detectable face."
+        )
+
+    reference_vectors = embeddings_for(
+        reference_faces[0]["crop"], model_names
+    )
+
+    # 6. Get existing model thresholds
+    thresholds = {
+        "Facenet512": settings["facenet512_threshold"],
+        "ArcFace": settings["arcface_threshold"],
+    }
+
+    # 7. Prepare temporary video file
+    video_bytes = await video_file.read(MAX_VIDEO_BYTES + 1)
+
+    if not video_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded video is empty."
+        )
+
+    if len(video_bytes) > MAX_VIDEO_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Video size must not exceed 100 MB."
+        )
+
+    suffix = (
+        ".mov"
+        if video_file.content_type == "video/quicktime"
+        else ".mp4"
+    )
+
+    temp_path = None
+    capture = None
+
+    matches: list[dict[str, Any]] = []
+    sampled_frames = 0
+    processed_faces = 0
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            suffix=suffix, delete=False
+        ) as temp_video:
+            temp_path = temp_video.name
+            temp_video.write(video_bytes)
+
+        capture = cv2.VideoCapture(temp_path)
+
+        if not capture.isOpened():
+            raise HTTPException(
+                status_code=400,
+                detail="Could not open the uploaded video."
+            )
+
+        fps = capture.get(cv2.CAP_PROP_FPS)
+        total_frames = capture.get(cv2.CAP_PROP_FRAME_COUNT)
+
+        if (
+            not math.isfinite(fps)
+            or not math.isfinite(total_frames)
+            or fps <= 0
+            or total_frames <= 0
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid or unsupported video metadata."
+            )
+
+        duration = total_frames / fps
+
+        if duration > MAX_VIDEO_DURATION:
+            raise HTTPException(
+                status_code=413,
+                detail="Video duration must not exceed 120 seconds."
+            )
+
+        # 8. Extract frames at one-second intervals
+        timestamp = 0.0
+
+        while timestamp < duration:
+
+            capture.set(
+                cv2.CAP_PROP_POS_MSEC,
+                timestamp * 1000
+            )
+
+            success, frame = capture.read()
+
+            if not success or frame is None:
+                timestamp += SAMPLE_INTERVAL
+                continue
+
+            height, width = frame.shape[:2]
+
+            if (
+                width < 64
+                or height < 64
+                or width > 4096
+                or height > 4096
+            ):
+                timestamp += SAMPLE_INTERVAL
+                continue
+
+            sampled_frames += 1
+
+            # 9. Detect all faces in the current frame
+            frame_faces = extract_face_crops(frame)
+
+            for face_index, face_data in enumerate(frame_faces):
+
+                processed_faces += 1
+
+                try:
+                    video_vectors = embeddings_for(
+                        face_data["crop"], model_names
+                    )
+
+                    # 10. Compare each active model
+                    distances: dict[str, float] = {}
+
+                    for model_name in model_names:
+                        reference_vector = reference_vectors[model_name]
+                        video_vector = video_vectors[model_name]
+
+                        if (
+                            reference_vector.shape != video_vector.shape
+                            or not np.isfinite(video_vector).all()
+                        ):
+                            continue
+
+                        distances[model_name] = float(
+                            np.linalg.norm(
+                                reference_vector - video_vector
+                            )
+                        )
+
+                    if len(distances) != len(model_names):
+                        continue
+
+                    # All active models must pass their thresholds
+                    passed = all(
+                        distances[name] <= thresholds[name]
+                        for name in model_names
+                    )
+
+                    if passed:
+    # Convert the detected face crop into a Base64 image
+                        face_image = None
+
+                        encode_success, encoded_image = cv2.imencode(
+                            ".jpg",
+                            face_data["crop"],
+                            [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+                         )
+
+                        if encode_success:
+                            face_base64 = base64.b64encode(
+                            encoded_image.tobytes()
+                        ).decode("utf-8")
+
+                            face_image = f"data:image/jpeg;base64,{face_base64}"
+
+                        matches.append({
+                            "timestamp": round(timestamp, 2),
+                            "face_index": face_index,
+                            "bounding_box": face_data["region"],
+
+                            "distance": round(
+                                min(distances.values()), 5
+                            ),
+
+                         "distances": {
+                            name: round(value, 5)
+                            for name, value in distances.items()
+                        },
+
+                        "face_image": face_image,
+                        "status": "potential_match",
+                })
+
+                except HTTPException:
+                    continue
+                except Exception:
+                    logger.exception(
+                        "Video face matching failed at %.2f seconds",
+                        timestamp
+                    )
+                    continue
+
+            timestamp += SAMPLE_INTERVAL
+
+        return {
+    "success": True,
+    "found": len(matches) > 0,
+
+    "message": (
+        "Potential matches found in the video."
+        if matches
+        else "No matching faces found in the sampled frames."
+    ),
+
+    "model": model_names,
+    "thresholds": thresholds,
+
+    "video_duration": round(duration, 2),
+
+    "sample_interval_seconds": SAMPLE_INTERVAL,
+
+    "sampled_frames": sampled_frames,
+    "processed_faces": processed_faces,
+
+    "match_count": len(matches),
+    "matches": matches,
+
+    "search_note": (
+        "Only sampled frames were checked. "
+        "No match does not prove the person is absent "
+        "from the entire video."
+    ),
+}
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        logger.exception("Video face search failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Video face search failed. Check the backend logs."
+        ) from error
+
+    finally:
+        if capture is not None:
+            capture.release()
+
+        if temp_path and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                logger.warning("Could not remove temporary video file.")
 
 @app.post("/benchmark/recognition")
 def benchmark_recognition_models(
