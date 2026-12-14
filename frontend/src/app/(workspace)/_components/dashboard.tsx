@@ -23,7 +23,6 @@ import { getErrorMessage } from "@/lib/utils";
 import AuthScreen from "@/components/auth/auth-screen";
 import DashboardShell from "./dashboard-shell";
 import {
-  AuthLoadingSkeleton,
   WorkspaceLoadingSkeleton,
 } from "./loading-skeletons";
 import { Toast } from "@/components/ui";
@@ -65,7 +64,7 @@ type WorkspaceNotificationRecord = {
   created_at: string;
 };
 
-export default function Dashboard({ children }: { children: ReactNode }) {
+export default function Dashboard({ children, initialRole }: { children: ReactNode; initialRole: AppRole | null }) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -78,8 +77,8 @@ export default function Dashboard({ children }: { children: ReactNode }) {
 
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [role, setRole] = useState<AppRole>("user");
-  const [roleResolved, setRoleResolved] = useState(false);
+  const [role, setRole] = useState<AppRole>(initialRole ?? "user");
+  const [roleResolved, setRoleResolved] = useState(initialRole !== null);
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
 
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
@@ -444,7 +443,6 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       }
 
       setSession(data.session);
-      if (data.session) setRoleResolved(false);
       setAuthReady(true);
 
       if (data.session) {
@@ -457,7 +455,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         setSession(nextSession);
 
         if (event === "SIGNED_IN" && nextSession) {
-          setRoleResolved(false);
+          if (initialRole === null) setRoleResolved(false);
           scheduleLoginExpiry(startLoginExpiry());
           setLoadingData(true);
 
@@ -505,7 +503,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
 
       authListener.subscription.unsubscribe();
     };
-  }, [loadData, notify, router]);
+  }, [initialRole, loadData, notify, router]);
 
   // =========================================
   // 6. REALTIME WORKSPACE NOTIFICATIONS
@@ -1137,40 +1135,53 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   // =========================================
 
   if (!authReady || (session && !roleResolved)) {
-    const isWorkspaceRoute = Object.values(
-      workspaceTabPaths,
-    ).includes(pathname ?? "");
-
-    if (!isWorkspaceRoute) {
-      return <AuthLoadingSkeleton />;
-    }
-
     return (
-      <DashboardShell
-        activeTab={activeTab}
-        booting
-        role={role}
-        displayName="Restoring your session…"
-        email=""
-        avatarUrl={null}
-        profileBusy={false}
-        unreadNotificationCount={0}
-        notifications={[]}
-        loadingNotifications
-        onNavigate={() => {}}
-        onSaveProfile={async () => false}
-        onSignOut={() => {}}
+      <WorkspacePageProvider
+        value={{
+          notifications: [],
+          users: [],
+          loading: true,
+          busy: false,
+          role,
+          faceEnrolledAt: null,
+          onMarkRead: () => {},
+          onMarkAllRead: () => {},
+          onDelete: async () => false,
+          onNavigate: () => {},
+          onCreateUser: () => {},
+          onUpdateUser: () => {},
+          onDeleteUser: () => {},
+          onSetUserRole: () => {},
+          onFaceEnrolled: () => {},
+        }}
       >
-        <main
-          className={
-            activeTab === "notifications"
-              ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5"
-              : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"
-          }
+        <DashboardShell
+          activeTab={activeTab}
+          booting
+          roleKnown={roleResolved}
+          role={role}
+          displayName="Restoring your session…"
+          email=""
+          avatarUrl={null}
+          profileBusy={false}
+          unreadNotificationCount={0}
+          notifications={[]}
+          loadingNotifications
+          onNavigate={() => {}}
+          onSaveProfile={async () => false}
+          onSignOut={() => {}}
         >
-          <WorkspaceLoadingSkeleton activeTab={activeTab} />
-        </main>
-      </DashboardShell>
+          <main
+            className={
+              activeTab === "notifications"
+                ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5"
+                : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"
+            }
+          >
+            <WorkspaceLoadingSkeleton activeTab={activeTab} />
+          </main>
+        </DashboardShell>
+      </WorkspacePageProvider>
     );
   }
 
