@@ -97,7 +97,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
   }
 
   const navItems = role === "admin" ? adminNavItems : userNavItems;
-  const title = activeTab === "overview"
+  const title = booting && activeTab === "overview" ? "Workspace" : activeTab === "overview"
     ? (role === "admin" ? "Command center" : "My workspace")
     : activeTab === "notifications"
       ? "Notifications"
@@ -112,7 +112,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
               :activeTab === "about"
               ? "About us"
               : "Settings";
-  const PageIcon = navItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
+  const PageIcon = booting ? LayoutDashboard : navItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
 
   return (
     <>
@@ -129,7 +129,14 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
             <SidebarGroupLabel>Workspace</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {navItems.map(({ id, label, icon: Icon }) => (
+                {booting ? Array.from({ length: 8 }, (_, index) => (
+                  <SidebarMenuItem key={`sidebar-placeholder-${index}`} aria-hidden="true">
+                    <div className="flex h-10 items-center gap-3 rounded-xl px-3 opacity-70">
+                      <span className="size-4 shrink-0 animate-pulse rounded bg-white/10" />
+                      <span className={`h-3 animate-pulse rounded bg-white/10 ${index % 3 === 0 ? "w-24" : index % 3 === 1 ? "w-32" : "w-28"}`} />
+                    </div>
+                  </SidebarMenuItem>
+                )) : navItems.map(({ id, label, icon: Icon }) => (
                   <SidebarMenuItem key={id}>
                     <SidebarMenuButton
                       type="button"

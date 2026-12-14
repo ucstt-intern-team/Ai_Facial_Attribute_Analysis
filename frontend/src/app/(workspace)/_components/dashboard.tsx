@@ -35,7 +35,6 @@ import {
   clearLoginType,
   ensureLoginExpiry,
   readLoginExpiry,
-  readLoginType,
   saveLoginType,
   startLoginExpiry,
 } from "@/lib/login-type";
@@ -80,7 +79,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [role, setRole] = useState<AppRole>("user");
-  const [bootRole, setBootRole] = useState<AppRole>("user");
+  const [roleResolved, setRoleResolved] = useState(false);
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
 
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
@@ -373,6 +372,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         console.error("Dashboard loading error:", error);
       } finally {
         setLoadingData(false);
+        setRoleResolved(true);
       }
     },
     [loadWorkspaceNotifications, router],
@@ -444,6 +444,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       }
 
       setSession(data.session);
+      if (data.session) setRoleResolved(false);
       setAuthReady(true);
 
       if (data.session) {
@@ -456,6 +457,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         setSession(nextSession);
 
         if (event === "SIGNED_IN" && nextSession) {
+          setRoleResolved(false);
           scheduleLoginExpiry(startLoginExpiry());
           setLoadingData(true);
 
@@ -477,6 +479,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
           setNotifications([]);
           setUsers([]);
           setRole("user");
+          setRoleResolved(false);
           setFaceEnrolledAt(null);
           setDataError("");
         }
@@ -533,10 +536,6 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       void supabase.removeChannel(channel);
     };
   }, [session, role, loadData]);
-
-  useEffect(() => {
-    setBootRole(readLoginType());
-  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -1137,7 +1136,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   // 17. AUTH LOADING
   // =========================================
 
-  if (!authReady) {
+  if (!authReady || (session && !roleResolved)) {
     const isWorkspaceRoute = Object.values(
       workspaceTabPaths,
     ).includes(pathname ?? "");
@@ -1150,7 +1149,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       <DashboardShell
         activeTab={activeTab}
         booting
-        role={bootRole}
+        role={role}
         displayName="Restoring your session…"
         email=""
         avatarUrl={null}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Activity, AlertCircle, CheckCircle2, Clock3, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type BenchmarkPage = "recognition" | "identity";
 type RecognitionMetric = {
@@ -243,7 +244,7 @@ export default function FaceModelBenchmark() {
 
       <div className="border-t border-slate-200 pt-5 dark:border-slate-700">
         <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Recent benchmark summaries</h3><p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Only aggregate results are retained; uploaded images are not saved.</p></div><button type="button" onClick={() => void loadHistory()} disabled={loadingHistory} className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50 dark:text-blue-300 dark:hover:bg-blue-950/50">Refresh</button></div>
-        {loadingHistory ? <p className="mt-3 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"><LoaderCircle size={14} className="animate-spin" />Loading summaries…</p> : historyError ? <p role="status" className="mt-3 rounded-xl bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{historyError}</p> : history.length ? <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700">{history.map((run) => {
+        {loadingHistory ? <div role="status" aria-label="Loading benchmark history" aria-busy="true" className="mt-3 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"><span className="sr-only">Loading benchmark history…</span>{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center justify-between gap-4 border-b border-slate-100 px-3 py-3 last:border-b-0 dark:border-slate-700"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-3.5 w-52 max-w-[75%]" /><Skeleton className="h-3 w-36 max-w-[50%]" /></div><Skeleton className="h-3 w-24 shrink-0" /></div>)}</div> : historyError ? <p role="status" className="mt-3 rounded-xl bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{historyError}</p> : history.length ? <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700">{history.map((run) => {
           const expanded = expandedRunId === run.id;
           return <li key={run.id}>
             <button type="button" aria-expanded={expanded} onClick={() => setExpandedRunId(expanded ? null : run.id)} className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
