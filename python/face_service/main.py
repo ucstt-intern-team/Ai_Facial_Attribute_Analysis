@@ -824,7 +824,7 @@ def _detect_faces_with_multi_pass(
         try:
             detected = DeepFace.analyze(
                 img_path=detector_image,
-                actions=["age", "emotion"],
+                actions=["age", "emotion", "gender"],
                 detector_backend=backend,
                 enforce_detection=True,
                 align=True,
@@ -1255,6 +1255,33 @@ async def analyze_emotion(
             except (TypeError, ValueError):
                 age_result = None
 
+            # DeepFace's gender classifier estimates visual presentation only.
+            # It cannot determine a person's gender identity. Use "Uncertain"
+            # when the model's strongest score is below the chosen threshold.
+            gender_scores = face.get("gender") or {}
+            gender_estimate = "Uncertain"
+            gender_confidence = None
+            if isinstance(gender_scores, dict):
+                normalized_scores: dict[str, float] = {}
+                for label, score in gender_scores.items():
+                    try:
+                        numeric_score = float(score)
+                        if math.isfinite(numeric_score):
+                            normalized_scores[str(label).strip().lower()] = numeric_score
+                    except (TypeError, ValueError):
+                        continue
+
+                if normalized_scores:
+                    strongest_label, strongest_score = max(
+                        normalized_scores.items(), key=lambda item: item[1]
+                    )
+                    gender_confidence = round(strongest_score, 1)
+                    if strongest_score >= 60:
+                        if strongest_label in {"man", "male"}:
+                            gender_estimate = "Male"
+                        elif strongest_label in {"woman", "female"}:
+                            gender_estimate = "Female"
+
             face_quality = _face_capture_quality(
                 image,
                 region,
@@ -1266,6 +1293,8 @@ async def analyze_emotion(
             faces.append({
                 "face_index": index,
                 "age": age_result,
+                "gender_estimate": gender_estimate,
+                "gender_confidence": gender_confidence,
                 "dominant_emotion": face.get("dominant_emotion") or "unknown",
                 "emotions": emotions,
                 "bounding_box": {
@@ -1507,3 +1536,4 @@ def benchmark_identity_models(
         "accuracy_definition": "Same/different identity predictions evaluated against the admin-provided pair labels using the current workspace distance thresholds.",
         "results": model_results,
     }
+

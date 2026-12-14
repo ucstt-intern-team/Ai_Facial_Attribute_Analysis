@@ -54,6 +54,8 @@ type SkinTone = {
 type FaceResult = {
   face_index: number;
   age: number | null;
+  gender_estimate?: "Male" | "Female" | "Uncertain";
+  gender_confidence?: number | null;
   dominant_emotion: string;
   emotions: Record<string, number>;
   bounding_box: { x: number; y: number; width: number; height: number };
@@ -365,7 +367,7 @@ export default function FaceRecognization() {
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"><ScanFace size={18} /></span>
           <div>
             <h1 id="recognition-guide-title" className="text-sm font-bold text-slate-900 dark:text-white">What you can do here</h1>
-            <p className="mt-1.5 max-w-5xl text-xs leading-5 text-slate-700 dark:text-slate-200">Analyze a live camera capture or upload an image to detect faces. For each face, review its crop, detection confidence, capture quality, and estimated age and expression. Camera analysis collects 24 frames and checks for a blink; uploaded images do not include this live check. These results are estimates, and a blink check does not prove someone’s identity.</p>
+            <p className="mt-1.5 max-w-5xl text-xs leading-5 text-slate-700 dark:text-slate-200">Analyze a live camera capture or upload an image to detect faces. For each face, review its crop, detection confidence, capture quality, estimated age and expression, and facial-presentation estimate. Camera analysis collects 24 frames and checks for a blink; uploaded images do not include this live check. Model estimates may be inaccurate, and facial presentation does not establish a person's gender identity.</p>
           </div>
         </div>
       </section>
@@ -449,7 +451,8 @@ function FaceResultCard({ face, preview }: { face: FaceResult; preview?: string 
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950/60"><p className="text-xs font-medium text-slate-600 dark:text-slate-300">Capture quality</p><p className="mt-1 text-lg font-bold text-blue-800 dark:text-blue-200">{quality ? `${quality.score}/100` : "Unavailable"}</p>{quality && <p className="mt-1 text-[10px] leading-4 text-slate-600 dark:text-slate-300">Sharpness {quality.sharpness.toFixed(0)} · light {quality.brightness.toFixed(0)}/255 · face {quality.face_area_percent.toFixed(1)}% of image</p>}</div>
-        <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/40"><p className="text-xs font-medium text-slate-600 dark:text-slate-300">Model estimates</p><p className="mt-1 font-bold text-amber-900 dark:text-amber-200">Age {face.age ?? "unavailable"} · {dominant?.emoji ?? "🙂"} {face.dominant_emotion}</p><p className="mt-1 text-[10px] text-slate-600 dark:text-slate-300">These estimates may be inaccurate.</p></div>
+        <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/40"><p className="text-xs font-medium text-slate-600 dark:text-slate-300">Age and emotion estimates</p><p className="mt-1 font-bold text-amber-900 dark:text-amber-200">Age {face.age ?? "unavailable"} · {dominant?.emoji ?? "🙂"} {face.dominant_emotion}</p><p className="mt-1 text-[10px] text-slate-600 dark:text-slate-300">These estimates may be inaccurate.</p></div>
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/40"><p className="text-xs font-medium text-slate-600 dark:text-slate-300">Facial presentation estimate</p><p className="mt-1 text-lg font-bold text-indigo-900 dark:text-indigo-200">{face.gender_estimate ?? "Unavailable"}</p><p className="mt-1 text-[10px] leading-4 text-slate-600 dark:text-slate-300">{face.gender_confidence == null ? "Confidence unavailable" : `Model score ${face.gender_confidence.toFixed(1)}%`}. This is an appearance-based model estimate, not a person's gender identity.</p></div>
       </div>
 
       {face.skin_tone && <section className="rounded-xl border border-violet-100 bg-violet-50/70 p-3.5 dark:border-violet-900/60 dark:bg-violet-950/30">
@@ -520,10 +523,11 @@ function buildResultText(result: EmotionResult) {
   const faceSummaries = result.faces.map((face) => {
     const quality = face.face_quality ? `${face.face_quality.label} quality (${face.face_quality.score}/100)` : "quality unavailable";
     const age = face.age == null ? "age unavailable" : `estimated age ${face.age}`;
+    const presentation = `facial presentation estimate ${face.gender_estimate ?? "unavailable"}`;
     const skin = face.skin_tone ? `skin shade estimate ${face.skin_tone.label}${face.skin_tone.sample_hex ? ` (${face.skin_tone.sample_hex})` : ""}` : "skin shade unavailable";
     const colors = face.skin_tone?.suitable_colors?.length ? `suggested colors ${face.skin_tone.suitable_colors.map((color) => color.name).join(", ")}` : "no suggested colors";
     const jewellery = face.skin_tone?.jewellery ? `jewellery ideas: ${face.skin_tone.jewellery.metals.join(", ")}; styles ${face.skin_tone.jewellery.styles.join(", ")}; gemstones ${face.skin_tone.jewellery.gemstones.join(", ")}` : "jewellery suggestions unavailable";
-    return `Face ${face.face_index + 1}: ${quality}; ${age}; expression estimate ${face.dominant_emotion}; ${skin}; ${colors}; ${jewellery}.`;
+    return `Face ${face.face_index + 1}: ${quality}; ${age}; ${presentation}; expression estimate ${face.dominant_emotion}; ${skin}; ${colors}; ${jewellery}.`;
   });
   const liveness = result.liveness_check
     ? `Blink challenge: ${result.liveness_check.status.replaceAll("_", " ")}. ${result.liveness_check.message}`
