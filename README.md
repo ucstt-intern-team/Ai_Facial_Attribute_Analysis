@@ -64,6 +64,7 @@ FACE_SERVICE_URL=http://127.0.0.1:8001
 FACE_BENCHMARK_API_KEY=replace-with-a-long-random-secret
 FACE_MATCH_FACENET512_THRESHOLD=1.04
 FACE_MATCH_ARCFACE_THRESHOLD=1.13
+FACE_API_SECRET=vcosiIfSZKP8TnfOO9GZcOhUMGDgJTPbdQgJFKnZzQ8
 ```
 
 The publishable key is used by the browser with RLS. The service role key is used by server-side Next.js routes and the Python service. Set `FACE_BENCHMARK_API_KEY` to the same long, private value for both services; it protects the internal benchmark endpoints. The threshold variables are fallback defaults for maximum L2 distance. Admins can manage the active models and thresholds in **Settings** after running the SQL setup. Changing the active enrollment models requires users to enroll again.
@@ -92,7 +93,7 @@ py -3.12 -m venv backend/.venv
 .\backend\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r backend/face_service/requirements.txt
-python -m uvicorn main:app --app-dir backend/face_service --reload --port 8001
+python -m uvicorn main:app --app-dir face_service --reload --reload-dir face_service --port 8001
 ```
 
 The service reads `frontend/.env`. DeepFace downloads model weights on first use, so the first enrollment or sign-in may take longer. Browsers allow camera access on `localhost` and HTTPS.
