@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+export const maxDuration = 300;
+
 const MAX_IMAGE_SIZE = 8 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024;
 
@@ -135,7 +137,7 @@ const accessToken = session.access_token;
     }
 
     const response = await fetch(
-      `${apiUrl}/video/search`,
+      `${apiUrl.replace(/\/$/, "")}/video/search`,
       {
         method: "POST",
         headers: {
@@ -144,7 +146,7 @@ const accessToken = session.access_token;
 },
         body: pythonForm,
         cache: "no-store",
-        signal: AbortSignal.timeout(180000),
+        signal: AbortSignal.timeout(300000),
       }
     );
 

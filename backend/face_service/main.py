@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import math
 import os
 import secrets
 import threading
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +46,10 @@ FORWARD_SAMPLE_COUNT = 3
 LOGIN_FRAME_COUNT = 24
 MAX_LOGIN_UPLOAD_BYTES = 24 * 1024 * 1024
 MAX_IMAGE_BYTES = 6 * 1024 * 1024
+MAX_VIDEO_SEARCH_IMAGE_BYTES = 8 * 1024 * 1024
+MAX_VIDEO_SEARCH_BYTES = 100 * 1024 * 1024
+MAX_VIDEO_SEARCH_SECONDS = 120
+VIDEO_SEARCH_SAMPLE_INTERVAL_SECONDS = 1.0
 MAX_BENCHMARK_UPLOAD_BYTES = 24 * 1024 * 1024
 MAX_RECOGNITION_BENCHMARK_IMAGES = 8
 MAX_IDENTITY_BENCHMARK_PAIRS = 8
@@ -727,6 +733,177 @@ def match_face_in_group_photo(
         "faces": ranked_faces,
         "score_note": "Similarity is a ranking score, not a probability or proof of identity.",
     }
+
+
+@app.post("/video/search")
+def search_video_for_face(
+    reference_image: UploadFile = File(...),
+    video_file: UploadFile = File(...),
+    face_api_secret: str | None = Header(default=None, alias="X-Face-API-Secret"),
+    identity: tuple[str, Client] = Depends(authenticated_user),
+) -> dict[str, Any]:
+    """Compare a reference face with sampled video frames for the signed-in user."""
+    expected_secret = os.getenv("FACE_API_SECRET")
+    if not expected_secret:
+        raise HTTPException(status_code=503, detail="The video search service is not configured.")
+    if not face_api_secret or not secrets.compare_digest(face_api_secret, expected_secret):
+        raise HTTPException(status_code=401, detail="Not authorized to run video search.")
+
+    user_id, _ = identity
+    enforce_rate_limit(f"video-search:user:{user_id}", 10)
+
+    accepted_image_types = {"image/jpeg", "image/png"}
+    accepted_video_types = {"video/mp4", "video/quicktime", "video/x-msvideo"}
+    if reference_image.content_type not in accepted_image_types:
+        raise HTTPException(status_code=415, detail="Choose a JPG or PNG reference image.")
+    if video_file.content_type not in accepted_video_types:
+        raise HTTPException(status_code=415, detail="Choose an MP4, MOV, or AVI video.")
+
+    raw_reference = reference_image.file.read(MAX_VIDEO_SEARCH_IMAGE_BYTES + 1)
+    if not raw_reference or len(raw_reference) > MAX_VIDEO_SEARCH_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="The reference image must be no larger than 8 MB.")
+    reference = cv2.imdecode(np.frombuffer(raw_reference, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if reference is None:
+        raise HTTPException(status_code=400, detail="The reference image could not be decoded.")
+    image_height, image_width = reference.shape[:2]
+    if min(image_width, image_height) < 64 or max(image_width, image_height) > 4096:
+        raise HTTPException(status_code=422, detail="The reference image must be between 64×64 and 4096×4096 pixels.")
+
+    settings = get_face_settings()
+    model_names = settings["embedding_models"]
+    if not model_names:
+        raise HTTPException(status_code=503, detail="No face embedding model is enabled.")
+    _, _, reference_box, reference_angle, _ = face_pose_features(
+        reference,
+        "reference image",
+        min_detection_confidence=settings["landmark_detection_confidence"],
+    )
+    reference_crop = aligned_face_crop(reference, reference_box, reference_angle)
+    reference_vectors = embeddings_for(reference_crop, model_names)
+    thresholds = {
+        name: float(settings["facenet512_threshold" if name == "Facenet512" else "arcface_threshold"])
+        for name in model_names
+    }
+
+    suffix = Path(video_file.filename or "video.mp4").suffix.lower()
+    if suffix not in {".mp4", ".mov", ".avi"}:
+        suffix = {"video/quicktime": ".mov", "video/x-msvideo": ".avi"}.get(video_file.content_type, ".mp4")
+    temporary_path: Path | None = None
+    capture: cv2.VideoCapture | None = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix="deepfaces-video-", suffix=suffix, delete=False) as temp_file:
+            temporary_path = Path(temp_file.name)
+            total_bytes = 0
+            while True:
+                chunk = video_file.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_VIDEO_SEARCH_BYTES:
+                    raise HTTPException(status_code=413, detail="The video must be no larger than 100 MB.")
+                temp_file.write(chunk)
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="The uploaded video is empty.")
+
+        capture = cv2.VideoCapture(str(temporary_path))
+        if not capture.isOpened():
+            raise HTTPException(status_code=415, detail="The video format could not be opened. Try an MP4, MOV, or AVI file.")
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
+        total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+        if not math.isfinite(fps) or fps <= 0 or total_frames <= 0:
+            raise HTTPException(status_code=422, detail="The video duration could not be read. Try exporting it as a standard MP4.")
+        duration = total_frames / fps
+        if not math.isfinite(duration) or duration <= 0:
+            raise HTTPException(status_code=422, detail="The uploaded video has an invalid duration.")
+        if duration > MAX_VIDEO_SEARCH_SECONDS:
+            raise HTTPException(status_code=422, detail="Videos must be 120 seconds or shorter.")
+
+        sample_count = max(1, math.ceil(duration / VIDEO_SEARCH_SAMPLE_INTERVAL_SECONDS))
+        matches: list[dict[str, Any]] = []
+        sampled_frames = 0
+        processed_faces = 0
+        min_confidence = float(settings["landmark_detection_confidence"])
+
+        with mp.solutions.face_mesh.FaceMesh(
+            static_image_mode=True,
+            max_num_faces=20,
+            refine_landmarks=True,
+            min_detection_confidence=min_confidence,
+        ) as detector:
+            for sample_index in range(sample_count):
+                timestamp = min(sample_index * VIDEO_SEARCH_SAMPLE_INTERVAL_SECONDS, max(0.0, duration - 1.0 / fps))
+                frame_number = min(int(round(timestamp * fps)), total_frames - 1)
+                capture.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
+                ok, frame = capture.read()
+                if not ok or frame is None:
+                    continue
+                sampled_frames += 1
+                detection = detector.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                landmarks_list = detection.multi_face_landmarks or []
+                processed_faces += len(landmarks_list)
+
+                for face_index, landmarks in enumerate(landmarks_list):
+                    x0, y0, x1, y1, angle = face_region_from_landmarks(frame, landmarks)
+                    if x1 - x0 < 48 or y1 - y0 < 48:
+                        continue
+                    try:
+                        crop = aligned_face_crop(frame, (x0, y0, x1, y1), angle)
+                        current_vectors = embeddings_for(crop, model_names)
+                    except HTTPException as error:
+                        logger.info("Skipped a video face at %.2fs: %s", timestamp, error.detail)
+                        continue
+
+                    distances = {
+                        name: float(np.linalg.norm(reference_vectors[name] - current_vectors[name]))
+                        for name in model_names
+                    }
+                    if not all(distances[name] <= thresholds[name] for name in model_names):
+                        continue
+
+                    preview_crop = frame[y0:y1, x0:x1]
+                    encoded_ok, encoded_crop = cv2.imencode(
+                        ".jpg", preview_crop, [cv2.IMWRITE_JPEG_QUALITY, 82]
+                    )
+                    face_image = (
+                        "data:image/jpeg;base64," + base64.b64encode(encoded_crop.tobytes()).decode("ascii")
+                        if encoded_ok else None
+                    )
+                    matches.append({
+                        "timestamp": round(timestamp, 3),
+                        "face_index": face_index,
+                        "distance": round(sum(distances.values()) / len(distances), 6),
+                        "distances": {name: round(value, 6) for name, value in distances.items()},
+                        "bounding_box": {
+                            "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0,
+                        },
+                        "face_image": face_image,
+                        "status": "potential_match",
+                    })
+
+        matches.sort(key=lambda item: (item["timestamp"], item["face_index"]))
+        return {
+            "success": True,
+            "found": bool(matches),
+            "message": (
+                f"Found {len(matches)} potential matching appearance(s)."
+                if matches else "No face passed the configured model thresholds."
+            ),
+            "model": model_names,
+            "thresholds": thresholds,
+            "video_duration": round(duration, 3),
+            "sample_interval_seconds": VIDEO_SEARCH_SAMPLE_INTERVAL_SECONDS,
+            "sampled_frames": sampled_frames,
+            "processed_faces": processed_faces,
+            "match_count": len(matches),
+            "matches": matches,
+            "search_note": "Potential matches pass every enabled model's distance threshold. Lower distance indicates closer embeddings; results are not proof of identity.",
+        }
+    finally:
+        if capture is not None:
+            capture.release()
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 @app.post("/face/verify")
