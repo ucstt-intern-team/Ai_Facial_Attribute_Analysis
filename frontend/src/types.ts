@@ -4,6 +4,7 @@ export type AppTab =
   | "users"
   | "search"
   | "video-search"
+  | "face-matching"
   | "face"
   | "notifications"
   | "setting"

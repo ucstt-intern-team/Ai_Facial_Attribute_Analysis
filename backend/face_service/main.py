@@ -25,10 +25,13 @@ from supabase import Client, create_client
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
-# Load project-level environment files. Existing process environment variables
-# take priority; .env.local supplies values that are not already defined.
+# Load the shared project environment and the frontend environment file, where
+# this repository currently keeps its Supabase credentials. Existing process
+# environment variables take priority over all files.
 load_dotenv(REPOSITORY_ROOT / ".env", override=False)
 load_dotenv(REPOSITORY_ROOT / ".env.local", override=False)
+load_dotenv(REPOSITORY_ROOT / "frontend" / ".env", override=False)
+load_dotenv(REPOSITORY_ROOT / "frontend" / ".env.local", override=False)
 
 FACE_MODELS = ("Facenet512", "ArcFace")
 DEEPFACE_BENCHMARK_MODELS = (
@@ -532,6 +535,197 @@ def enroll_face(
         "model": profile_model,
         "verified_poses": EXPECTED_POSES,
         "embedding_count": len(profile_vectors),
+    }
+
+
+@app.post("/face/match")
+def match_enrolled_faces(
+    file: UploadFile = File(...),
+    identity: tuple[str, Client] = Depends(authenticated_user),
+) -> dict[str, Any]:
+    """Compare an image only with the authenticated user's enrolled template."""
+    user_id, supabase = identity
+    enforce_rate_limit(f"face-match:user:{user_id}", 30)
+    if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Choose a JPEG, PNG, or WebP image.")
+
+    image = decode_image(file.file.read(MAX_IMAGE_BYTES + 1))
+    settings = get_face_settings()
+    model_names = settings["embedding_models"]
+    active_profile_model = profile_model_for(model_names)
+    _, _, face_box, angle, _ = face_pose_features(
+        image,
+        "matching image",
+        min_detection_confidence=settings["landmark_detection_confidence"],
+    )
+    query_vectors = embeddings_for(aligned_face_crop(image, face_box, angle), model_names)
+    thresholds = {
+        "Facenet512": settings["facenet512_threshold"],
+        "ArcFace": settings["arcface_threshold"],
+    }
+
+    try:
+        profile_response = (
+            supabase.table("face_profiles")
+            .select("embeddings,model")
+            .eq("user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        profile = profile_response.data
+        user_response = (
+            supabase.table("users")
+            .select("name,email")
+            .eq("auth_user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        user = user_response.data or {}
+    except Exception as error:
+        logger.exception("Could not read the authenticated user's face profile")
+        raise HTTPException(status_code=502, detail="Your enrolled face profile could not be loaded.") from error
+
+    if not profile:
+        raise HTTPException(status_code=404, detail="Your account does not have an enrolled face profile yet.")
+    if profile.get("model") != active_profile_model:
+        raise HTTPException(status_code=409, detail="Your enrolled face profile uses an older model. Re-enroll your face before matching.")
+
+    stored_vectors = profile.get("embeddings")
+    if not isinstance(stored_vectors, dict):
+        raise HTTPException(status_code=409, detail="Your enrolled face profile is incomplete. Re-enroll your face before matching.")
+
+    distances: dict[str, float] = {}
+    similarity_scores: list[float] = []
+    for model_name in model_names:
+        stored = stored_vectors.get(model_name)
+        if not isinstance(stored, list) or len(stored) != len(query_vectors[model_name]):
+            raise HTTPException(status_code=409, detail="Your enrolled face profile is incomplete. Re-enroll your face before matching.")
+        stored_vector = np.asarray(stored, dtype=np.float32)
+        magnitude = float(np.linalg.norm(stored_vector))
+        if not np.isfinite(stored_vector).all() or not math.isfinite(magnitude) or magnitude <= 0:
+            raise HTTPException(status_code=409, detail="Your enrolled face profile is invalid. Re-enroll your face before matching.")
+        stored_vector = stored_vector / magnitude
+        distance = float(np.linalg.norm(stored_vector - query_vectors[model_name]))
+        distances[model_name] = distance
+        similarity_scores.append(max(0.0, min(1.0, 1.0 - distance * distance / 2.0)) * 100)
+
+    return {
+        "name": user.get("name") or "Your enrolled profile",
+        "email": user.get("email") or "",
+        "matched": all(distances[name] <= thresholds[name] for name in model_names),
+        "similarity_score_pct": round(sum(similarity_scores) / len(similarity_scores), 1),
+        "model": active_profile_model,
+        "compared_models": model_names,
+        "model_distances": {name: round(value, 4) for name, value in distances.items()},
+        "thresholds": {name: thresholds[name] for name in model_names},
+        "score_note": "Similarity is a ranking score, not a probability or proof of identity.",
+    }
+
+
+def face_region_from_landmarks(
+    image: np.ndarray,
+    face_landmarks: Any,
+) -> tuple[int, int, int, int, float]:
+    """Get a padded face crop and eye-line rotation from MediaPipe landmarks."""
+    image_height, image_width = image.shape[:2]
+    points = face_landmarks.landmark
+    landmark_x = [point.x * image_width for point in points]
+    landmark_y = [point.y * image_height for point in points]
+    pad_x = max(8, int((max(landmark_x) - min(landmark_x)) * 0.16))
+    pad_y = max(8, int((max(landmark_y) - min(landmark_y)) * 0.16))
+    x0 = max(0, int(min(landmark_x)) - pad_x)
+    y0 = max(0, int(min(landmark_y)) - pad_y)
+    x1 = min(image_width, int(max(landmark_x)) + pad_x)
+    y1 = min(image_height, int(max(landmark_y)) + pad_y)
+    eye_a, eye_b = sorted((points[33], points[263]), key=lambda point: point.x)
+    eye_dx = (eye_b.x - eye_a.x) * image_width
+    eye_dy = (eye_b.y - eye_a.y) * image_height
+    angle = math.degrees(math.atan2(eye_dy, eye_dx))
+    return x0, y0, x1, y1, angle
+
+
+@app.post("/face/match-group")
+def match_face_in_group_photo(
+    target_file: UploadFile = File(...),
+    group_file: UploadFile = File(...),
+    identity: tuple[str, Client] = Depends(authenticated_user),
+) -> dict[str, Any]:
+    """Find a target face in a group photo without consulting enrollment data."""
+    user_id, _ = identity
+    enforce_rate_limit(f"face-group-match:user:{user_id}", 20)
+    accepted_types = {"image/jpeg", "image/png", "image/webp"}
+    if target_file.content_type not in accepted_types or group_file.content_type not in accepted_types:
+        raise HTTPException(status_code=415, detail="Both images must be JPEG, PNG, or WebP.")
+
+    target_image = decode_image(target_file.file.read(MAX_IMAGE_BYTES + 1))
+    group_image = decode_image(group_file.file.read(MAX_IMAGE_BYTES + 1))
+    settings = get_face_settings()
+    model_names = settings["embedding_models"]
+    profile_model = profile_model_for(model_names)
+
+    _, _, target_box, target_angle, _ = face_pose_features(
+        target_image,
+        "single-person image",
+        min_detection_confidence=settings["landmark_detection_confidence"],
+    )
+    target_vectors = embeddings_for(aligned_face_crop(target_image, target_box, target_angle), model_names)
+
+    with mp.solutions.face_mesh.FaceMesh(
+        static_image_mode=True,
+        max_num_faces=20,
+        refine_landmarks=True,
+        min_detection_confidence=settings["landmark_detection_confidence"],
+    ) as detector:
+        group_result = detector.process(cv2.cvtColor(group_image, cv2.COLOR_BGR2RGB))
+    group_faces = group_result.multi_face_landmarks or []
+    if not group_faces:
+        raise HTTPException(status_code=422, detail="No faces were found in the group photo.")
+
+    thresholds = {
+        "Facenet512": settings["facenet512_threshold"],
+        "ArcFace": settings["arcface_threshold"],
+    }
+    height, width = group_image.shape[:2]
+    ranked_faces: list[dict[str, Any]] = []
+    skipped_face_count = 0
+    for face_index, landmarks in enumerate(group_faces, start=1):
+        x0, y0, x1, y1, angle = face_region_from_landmarks(group_image, landmarks)
+        if x1 - x0 < 48 or y1 - y0 < 48:
+            skipped_face_count += 1
+            continue
+        try:
+            group_vectors = embeddings_for(aligned_face_crop(group_image, (x0, y0, x1, y1), angle), model_names)
+        except HTTPException:
+            skipped_face_count += 1
+            continue
+
+        distances: dict[str, float] = {}
+        scores: list[float] = []
+        for model_name in model_names:
+            distance = float(np.linalg.norm(target_vectors[model_name] - group_vectors[model_name]))
+            distances[model_name] = distance
+            scores.append(max(0.0, min(1.0, 1.0 - distance * distance / 2.0)) * 100)
+        ranked_faces.append({
+            "face_index": face_index,
+            "bounding_box": {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0},
+            "similarity_score_pct": round(sum(scores) / len(scores), 1),
+            "model_distances": {name: round(value, 4) for name, value in distances.items()},
+            "thresholds": {name: thresholds[name] for name in model_names},
+            "is_match": all(distances[name] <= thresholds[name] for name in model_names),
+        })
+
+    ranked_faces.sort(key=lambda face: face["similarity_score_pct"], reverse=True)
+    return {
+        "model": profile_model,
+        "compared_models": model_names,
+        "group_image_width": width,
+        "group_image_height": height,
+        "face_count": len(group_faces),
+        "compared_face_count": len(ranked_faces),
+        "skipped_face_count": skipped_face_count,
+        "match_count": sum(1 for face in ranked_faces if face["is_match"]),
+        "faces": ranked_faces,
+        "score_note": "Similarity is a ranking score, not a probability or proof of identity.",
     }
 
 

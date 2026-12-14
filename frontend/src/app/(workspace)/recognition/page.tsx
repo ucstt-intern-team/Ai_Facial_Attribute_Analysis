@@ -485,7 +485,7 @@ export default function FaceRecognization() {
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"><ScanFace size={18} /></span>
           <div>
-            <h1 id="recognition-guide-title" className="text-sm font-bold text-slate-100">What you can do here</h1>
+            <h1 id="recognition-guide-title" className="text-sm font-bold text-slate-900 dark:text-white">What you can do here</h1>
             <p className="mt-1.5 max-w-5xl text-xs leading-5 text-slate-700 dark:text-slate-200">Analyze a live camera capture or upload an image to detect faces. For each face, review its crop, detection confidence, capture quality, estimated age and expression, and facial-presentation estimate. Camera analysis collects 24 frames and checks for a blink; uploaded images do not include this live check. Model estimates may be inaccurate, and facial presentation does not establish a person's gender identity.</p>
           </div>
         </div>
@@ -541,8 +541,8 @@ export default function FaceRecognization() {
             </div>
           </section>
 
-          <section className="rounded-[28px] border border-white/10 bg-[#080f1d] p-4 shadow-[0_24px_70px_-38px_rgba(0,0,0,0.9)] sm:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Analysis results</h2><p className="mt-1 text-xs text-slate-500">Each detected face is shown with its own crop and capture checks.</p></div>{result && <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{result.faces.length} {result.faces.length === 1 ? "face" : "faces"}</span>}</div>
+          <section className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_24px_70px_-38px_rgba(0,0,0,0.9)] sm:p-5">
+            <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Analysis results</h2><p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Each detected face is shown with its own crop and capture checks.</p></div>{result && <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{result.faces.length} {result.faces.length === 1 ? "face" : "faces"}</span>}</div>
             {!result ? (
               <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl bg-slate-50 text-center dark:bg-slate-800">
                 <ScanFace size={32} className="text-blue-600 dark:text-blue-300" />
