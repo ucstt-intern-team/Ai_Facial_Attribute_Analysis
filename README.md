@@ -1,6 +1,26 @@
 # DeepFaces Identity Platform
 
-A Next.js, React, TypeScript, Tailwind, Supabase, and Python/DeepFace project with role-based user and task management plus webcam face enrollment and sign-in.
+A Next.js, React, TypeScript, Tailwind, Supabase, and Python/DeepFace project for face analysis, account authentication, and identity management.
+
+## Project structure
+
+```text
+frontend/
+  src/app/                 # Next.js routes and API endpoints
+    (auth)/                # Login and registration routes
+    (workspace)/           # Workspace routes and page-specific UI
+      _components/          # Shared dashboard shell, context, and profile UI
+  src/components/auth/     # Login, registration, and face sign-in UI
+  src/components/ui/       # Shared interface components
+  src/lib/                 # Supabase, auth, and shared helpers
+  public/                  # Static assets
+  .env                     # Shared local environment values
+backend/
+  face_service/            # Python, FastAPI, MediaPipe, and DeepFace service
+  supabase/setup.sql       # Database schema and row-level security
+```
+
+Workspace page code is kept beside its route under `frontend/src/app/(workspace)`. Shared dashboard pieces live in `_components`; Next.js treats underscore-prefixed folders as private, so they do not create URLs. The `(workspace)` route group also does not add a path segment: `/home`, `/setting`, and the other existing URLs stay the same. Root npm scripts forward to the frontend project.
 
 ## Authentication workflow
 
@@ -14,7 +34,7 @@ A Next.js, React, TypeScript, Tailwind, Supabase, and Python/DeepFace project wi
 ## Dashboard and database
 
 - The dashboard is available at `/home`. Admin and user roles share one dashboard with role-specific tabs and access enforced by Supabase Row Level Security.
-- `public.users.id` remains an integer so the existing `tasks.user_id` relationship continues to work. `auth_user_id` links an account to `auth.users`; `role` is `admin` or `user`; `face_enrolled_at` records enrollment time.
+- `public.users.auth_user_id` links each application profile to `auth.users`; `role` is `admin` or `user`; `face_enrolled_at` records enrollment time.
 - New accounts receive the `user` role. Promote the first admin from the Supabase SQL Editor after signing up:
 
   ```sql
@@ -27,14 +47,14 @@ A Next.js, React, TypeScript, Tailwind, Supabase, and Python/DeepFace project wi
 ## Update the Supabase database
 
 1. Open **Supabase → SQL Editor** for your project.
-2. Run [`supabase/setup.sql`](./supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, face model settings, benchmark summary history, the signup trigger, and role-aware RLS policies.
+2. Run [`backend/supabase/setup.sql`](./backend/supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, face model settings, benchmark summary history, the signup trigger, and role-aware RLS policies.
 3. In **Authentication → URL Configuration → Redirect URLs**, allow `http://localhost:3000/**` or your local URL pattern.
 4. Create an account at `/register`. If email confirmation is enabled, confirm the address and return to the enrollment page.
 5. Promote your own account to `admin` with the SQL above. Do not make every new signup an admin.
 
 ## Environment variables
 
-Create a root `.env` file and add your existing Supabase project values. Next.js and Python read this same file. Never commit `.env`, and never expose the service role key through a `NEXT_PUBLIC_` variable.
+Create `frontend/.env` and add your existing Supabase project values. Next.js reads it from the frontend project, and the Python service reads the same file. Never commit `.env`, and never expose the service role key through a `NEXT_PUBLIC_` variable.
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
@@ -57,6 +77,7 @@ Open two PowerShell terminals from the project folder.
 ### Terminal 1: Next.js
 
 ```powershell
+npm install --prefix frontend
 npm run dev
 ```
 
@@ -67,36 +88,49 @@ Open <http://localhost:3000/register> to create an account or <http://localhost:
 Use the Python version supported by the pinned MediaPipe dependency:
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+py -3.12 -m venv backend/.venv
+.\backend\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r python/face_service/requirements.txt
-python -m uvicorn main:app --app-dir python/face_service --reload --port 8001
+python -m pip install -r backend/face_service/requirements.txt
+python -m uvicorn main:app --app-dir backend/face_service --reload --port 8001
 ```
 
-The service reads the root `.env`. DeepFace downloads model weights on first use, so the first enrollment or sign-in may take longer. Browsers allow camera access on `localhost` and HTTPS.
+The service reads `frontend/.env`. DeepFace downloads model weights on first use, so the first enrollment or sign-in may take longer. Browsers allow camera access on `localhost` and HTTPS.
 
 ## Main files
 
 ```text
-src/app/
+frontend/src/app/
   (auth)/login/page.tsx
   (auth)/register/page.tsx
   (workspace)/home/page.tsx
   api/face/challenge/route.ts    # Starts email-bound face challenge
   api/face/enroll/route.ts       # Authenticated enrollment proxy
   api/face/verify/route.ts       # Confirms match and creates Supabase session
-src/components/
+frontend/src/components/auth/
   auth-screen.tsx
   face-sign-in.tsx
-  face-enrollment.tsx
+frontend/src/app/(workspace)/_components/
   dashboard.tsx
   dashboard-shell.tsx
-  tasks/
-  users/
-python/face_service/
+  workspace-page-context.tsx
+  face-enrollment.tsx           # Reused by sign-up and the workspace route
+  create-user.tsx
+  update-user.tsx
+  delete-user.tsx
+frontend/src/app/(workspace)/faceenrollment/
+  page.tsx
+frontend/src/app/(workspace)/home/
+  page.tsx
+frontend/src/app/(workspace)/identityregistry/
+  page.tsx
+frontend/src/app/(workspace)/recognition/
+  page.tsx
+frontend/src/app/(workspace)/setting/
+  page.tsx
+backend/face_service/
   main.py                        # MediaPipe, DeepFace, Supabase face service
-supabase/setup.sql               # Tables, signup trigger, and RLS policies
+backend/supabase/setup.sql       # Tables, signup trigger, and RLS policies
 ```
 
 ## Security limits
