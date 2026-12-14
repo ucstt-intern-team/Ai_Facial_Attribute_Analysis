@@ -17,6 +17,7 @@ import { PersonStandingIcon } from "lucide-react/dist/lucide-react.suffixed.js";
 type Props = {
   activeTab: AppTab;
   booting?: boolean;
+  roleKnown?: boolean;
   role: AppRole;
   displayName: string;
   email: string;
@@ -51,6 +52,15 @@ const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "about", label: "About us", icon: Info },
 ];
 
+const sessionLoadingNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "search", label: "Recognition", icon: PresentationIcon },
+  { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "video-search", label: "Video Search", icon: SearchIcon },
+  { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "about", label: "About us", icon: Info },
+];
+
 export default function DashboardShell(props: Props) {
   return (
     <SidebarProvider
@@ -62,7 +72,7 @@ export default function DashboardShell(props: Props) {
   );
 }
 
-function DashboardLayout({ activeTab, booting = false, role, displayName, email, avatarUrl, profileBusy, unreadNotificationCount, notifications, loadingNotifications, children, onNavigate, onSaveProfile, onSignOut }: Props) {
+function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, role, displayName, email, avatarUrl, profileBusy, unreadNotificationCount, notifications, loadingNotifications, children, onNavigate, onSaveProfile, onSignOut }: Props) {
   const { setOpenMobile } = useSidebar();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"account" | "notifications" | null>(null);
@@ -97,6 +107,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
   }
 
   const navItems = role === "admin" ? adminNavItems : userNavItems;
+  const displayedNavItems = roleKnown ? navItems : sessionLoadingNavItems;
   const title = booting && activeTab === "overview" ? "Workspace" : activeTab === "overview"
     ? (role === "admin" ? "Command center" : "My workspace")
     : activeTab === "notifications"
@@ -112,7 +123,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
               :activeTab === "about"
               ? "About us"
               : "Settings";
-  const PageIcon = booting ? LayoutDashboard : navItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
+  const PageIcon = displayedNavItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
 
   return (
     <>
@@ -129,14 +140,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
             <SidebarGroupLabel>Workspace</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {booting ? Array.from({ length: 8 }, (_, index) => (
-                  <SidebarMenuItem key={`sidebar-placeholder-${index}`} aria-hidden="true">
-                    <div className="flex h-10 items-center gap-3 rounded-xl px-3 opacity-70">
-                      <span className="size-4 shrink-0 animate-pulse rounded bg-white/10" />
-                      <span className={`h-3 animate-pulse rounded bg-white/10 ${index % 3 === 0 ? "w-24" : index % 3 === 1 ? "w-32" : "w-28"}`} />
-                    </div>
-                  </SidebarMenuItem>
-                )) : navItems.map(({ id, label, icon: Icon }) => (
+                {displayedNavItems.map(({ id, label, icon: Icon }) => (
                   <SidebarMenuItem key={id}>
                     <SidebarMenuButton
                       type="button"
@@ -145,7 +149,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
                       aria-disabled={booting}
                       tabIndex={booting ? -1 : 0}
                       onClick={() => { if (!booting) navigate(id); }}
-                      className={`h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100 ${booting ? "pointer-events-none opacity-70" : ""}`}
+                      className="h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100"
                     >
                       <Icon className="text-slate-500 group-hover/menu-button:text-slate-300 group-data-[active=true]/menu-button:text-blue-300" />
                       <span>{label}</span>
