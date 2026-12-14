@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, LoaderCircle, Save, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import FaceModelBenchmark from "../_components/face-model-benchmark";
+import { SettingsLoadingSkeleton } from "../_components/loading-skeletons";
 
 type EmbeddingModel = "Facenet512" | "ArcFace";
 type DetectorBackend = "ensemble" | "retinaface" | "mediapipe" | "opencv";
@@ -122,7 +123,7 @@ export default function FaceRuntimeSettings() {
     }
   }
 
-  if (loading) return <div role="status" className="flex min-h-60 items-center justify-center gap-2 rounded-3xl border border-slate-200 bg-white text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"><LoaderCircle size={17} className="animate-spin" />Loading settings…</div>;
+  if (loading) return <SettingsLoadingSkeleton />;
 
   if (accessDenied) return (
     <section className="mx-auto max-w-4xl rounded-3xl border border-amber-200 bg-amber-50 p-6 dark:border-amber-900 dark:bg-amber-950/30 sm:p-8">

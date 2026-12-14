@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bell, CheckCircle2, ChevronUp, Fingerprint, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SearchIcon, SettingsIcon, UserRound } from "lucide-react";
+import { ArrowRight, Bell, CheckCircle2, ChevronUp, Fingerprint, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SearchIcon, SettingsIcon, UserRound, UserRoundSearch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSidebar, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import type { LucideIcon } from "lucide-react";
@@ -17,6 +17,7 @@ import { PersonStandingIcon } from "lucide-react/dist/lucide-react.suffixed.js";
 type Props = {
   activeTab: AppTab;
   booting?: boolean;
+  roleKnown?: boolean;
   role: AppRole;
   displayName: string;
   email: string;
@@ -36,6 +37,7 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "users", label: "Identity registry", icon: Fingerprint },
   { id: "search", label: "Recognition", icon: PresentationIcon},
   { id: "video-search", label: "Video Search", icon: SearchIcon},
+  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "setting", label: "Setting", icon: SettingsIcon },
@@ -45,8 +47,19 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
 const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "search", label: "Recognition", icon: PresentationIcon },
+  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "video-search", label: "Video Search", icon: SearchIcon},
+  { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "about", label: "About us", icon: Info },
+];
+
+const sessionLoadingNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "search", label: "Recognition", icon: PresentationIcon },
+  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
+  { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "video-search", label: "Video Search", icon: SearchIcon },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "about", label: "About us", icon: Info },
 ];
@@ -62,7 +75,7 @@ export default function DashboardShell(props: Props) {
   );
 }
 
-function DashboardLayout({ activeTab, booting = false, role, displayName, email, avatarUrl, profileBusy, unreadNotificationCount, notifications, loadingNotifications, children, onNavigate, onSaveProfile, onSignOut }: Props) {
+function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, role, displayName, email, avatarUrl, profileBusy, unreadNotificationCount, notifications, loadingNotifications, children, onNavigate, onSaveProfile, onSignOut }: Props) {
   const { setOpenMobile } = useSidebar();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"account" | "notifications" | null>(null);
@@ -97,7 +110,8 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
   }
 
   const navItems = role === "admin" ? adminNavItems : userNavItems;
-  const title = activeTab === "overview"
+  const displayedNavItems = roleKnown ? navItems : sessionLoadingNavItems;
+  const title = booting && activeTab === "overview" ? "Workspace" : activeTab === "overview"
     ? (role === "admin" ? "Command center" : "My workspace")
     : activeTab === "notifications"
       ? "Notifications"
@@ -109,10 +123,12 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
             ? "Recognition"
              : activeTab === "video-search"
               ? "Video Search"
+              : activeTab === "face-matching"
+                ? "Face matching"
               :activeTab === "about"
               ? "About us"
               : "Settings";
-  const PageIcon = navItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
+  const PageIcon = displayedNavItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
 
   return (
     <>
@@ -129,7 +145,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
             <SidebarGroupLabel>Workspace</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {navItems.map(({ id, label, icon: Icon }) => (
+                {displayedNavItems.map(({ id, label, icon: Icon }) => (
                   <SidebarMenuItem key={id}>
                     <SidebarMenuButton
                       type="button"
@@ -138,7 +154,7 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
                       aria-disabled={booting}
                       tabIndex={booting ? -1 : 0}
                       onClick={() => { if (!booting) navigate(id); }}
-                      className={`h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100 ${booting ? "pointer-events-none opacity-70" : ""}`}
+                      className="h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100"
                     >
                       <Icon className="text-slate-500 group-hover/menu-button:text-slate-300 group-data-[active=true]/menu-button:text-blue-300" />
                       <span>{label}</span>

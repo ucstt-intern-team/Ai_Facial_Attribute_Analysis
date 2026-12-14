@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Fingerprint, ScanFace, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Fingerprint, ShieldCheck } from "lucide-react";
 
 export default function NotFound() {
   return (
@@ -10,11 +10,10 @@ export default function NotFound() {
         <div className="mt-12">
           <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-blue-300">ERROR · 404</p>
           <h1 className="mt-3 text-4xl font-semibold tracking-[-0.05em] text-white sm:text-5xl">This page isn’t in the system.</h1>
-          <p className="mt-4 max-w-lg text-sm leading-6 text-slate-300">The address may be incorrect, or the page may have moved. Head back to your workspace and continue from there.</p>
+          <p className="mt-4 max-w-lg text-sm leading-6 text-slate-300">The address may be incorrect, or the page may have moved. Return to sign in to continue to your workspace.</p>
         </div>
-        <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <Link href="/home" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500"><ScanFace size={17} /> Open workspace</Link>
-          <Link href="/login" className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08]"><ArrowLeft size={16} /> Back to sign in</Link>
+        <div className="mt-8">
+          <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 sm:w-auto sm:min-w-56"><ArrowLeft size={16} /> Go to sign in</Link>
         </div>
         <div className="mt-9 flex items-center gap-2 border-t border-white/10 pt-5 text-[11px] text-slate-400"><ShieldCheck size={14} className="text-emerald-300" /> Your account and identity data remain protected.</div>
       </section>

@@ -23,7 +23,6 @@ import { getErrorMessage } from "@/lib/utils";
 import AuthScreen from "@/components/auth/auth-screen";
 import DashboardShell from "./dashboard-shell";
 import {
-  AuthLoadingSkeleton,
   WorkspaceLoadingSkeleton,
 } from "./loading-skeletons";
 import { Toast } from "@/components/ui";
@@ -35,7 +34,6 @@ import {
   clearLoginType,
   ensureLoginExpiry,
   readLoginExpiry,
-  readLoginType,
   saveLoginType,
   startLoginExpiry,
 } from "@/lib/login-type";
@@ -66,7 +64,7 @@ type WorkspaceNotificationRecord = {
   created_at: string;
 };
 
-export default function Dashboard({ children }: { children: ReactNode }) {
+export default function Dashboard({ children, initialRole }: { children: ReactNode; initialRole: AppRole | null }) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -79,8 +77,8 @@ export default function Dashboard({ children }: { children: ReactNode }) {
 
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [role, setRole] = useState<AppRole>("user");
-  const [bootRole, setBootRole] = useState<AppRole>("user");
+  const [role, setRole] = useState<AppRole>(initialRole ?? "user");
+  const [roleResolved, setRoleResolved] = useState(initialRole !== null);
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
 
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
@@ -373,6 +371,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         console.error("Dashboard loading error:", error);
       } finally {
         setLoadingData(false);
+        setRoleResolved(true);
       }
     },
     [loadWorkspaceNotifications, router],
@@ -456,6 +455,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         setSession(nextSession);
 
         if (event === "SIGNED_IN" && nextSession) {
+          if (initialRole === null) setRoleResolved(false);
           scheduleLoginExpiry(startLoginExpiry());
           setLoadingData(true);
 
@@ -477,6 +477,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
           setNotifications([]);
           setUsers([]);
           setRole("user");
+          setRoleResolved(false);
           setFaceEnrolledAt(null);
           setDataError("");
         }
@@ -502,7 +503,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
 
       authListener.subscription.unsubscribe();
     };
-  }, [loadData, notify, router]);
+  }, [initialRole, loadData, notify, router]);
 
   // =========================================
   // 6. REALTIME WORKSPACE NOTIFICATIONS
@@ -533,10 +534,6 @@ export default function Dashboard({ children }: { children: ReactNode }) {
       void supabase.removeChannel(channel);
     };
   }, [session, role, loadData]);
-
-  useEffect(() => {
-    setBootRole(readLoginType());
-  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -1137,41 +1134,54 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   // 17. AUTH LOADING
   // =========================================
 
-  if (!authReady) {
-    const isWorkspaceRoute = Object.values(
-      workspaceTabPaths,
-    ).includes(pathname ?? "");
-
-    if (!isWorkspaceRoute) {
-      return <AuthLoadingSkeleton />;
-    }
-
+  if (!authReady || (session && !roleResolved)) {
     return (
-      <DashboardShell
-        activeTab={activeTab}
-        booting
-        role={bootRole}
-        displayName="Restoring your session…"
-        email=""
-        avatarUrl={null}
-        profileBusy={false}
-        unreadNotificationCount={0}
-        notifications={[]}
-        loadingNotifications
-        onNavigate={() => {}}
-        onSaveProfile={async () => false}
-        onSignOut={() => {}}
+      <WorkspacePageProvider
+        value={{
+          notifications: [],
+          users: [],
+          loading: true,
+          busy: false,
+          role,
+          faceEnrolledAt: null,
+          onMarkRead: () => {},
+          onMarkAllRead: () => {},
+          onDelete: async () => false,
+          onNavigate: () => {},
+          onCreateUser: () => {},
+          onUpdateUser: () => {},
+          onDeleteUser: () => {},
+          onSetUserRole: () => {},
+          onFaceEnrolled: () => {},
+        }}
       >
-        <main
-          className={
-            activeTab === "notifications"
-              ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5"
-              : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"
-          }
+        <DashboardShell
+          activeTab={activeTab}
+          booting
+          roleKnown={roleResolved}
+          role={role}
+          displayName="Restoring your session…"
+          email=""
+          avatarUrl={null}
+          profileBusy={false}
+          unreadNotificationCount={0}
+          notifications={[]}
+          loadingNotifications
+          onNavigate={() => {}}
+          onSaveProfile={async () => false}
+          onSignOut={() => {}}
         >
-          <WorkspaceLoadingSkeleton activeTab={activeTab} />
-        </main>
-      </DashboardShell>
+          <main
+            className={
+              activeTab === "notifications"
+                ? "min-h-[calc(100vh-76px)] w-full px-3 py-3 sm:px-5 sm:py-5"
+                : "mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8 sm:py-8"
+            }
+          >
+            <WorkspaceLoadingSkeleton activeTab={activeTab} />
+          </main>
+        </DashboardShell>
+      </WorkspacePageProvider>
     );
   }
 

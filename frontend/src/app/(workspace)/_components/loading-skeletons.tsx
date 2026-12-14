@@ -30,6 +30,40 @@ export function AuthLoadingSkeleton() {
   );
 }
 
+export function SettingsLoadingSkeleton() {
+  return (
+    <section role="status" aria-label="Loading face model settings" aria-busy="true" className="mx-auto max-w-5xl space-y-5">
+      <span className="sr-only">Loading face model settings…</span>
+      <div className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-7">
+        <div className="w-full max-w-2xl space-y-3">
+          <Skeleton className="h-3 w-32" />
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-full max-w-xl" />
+        </div>
+        <Skeleton className="h-11 w-32 rounded-xl" />
+      </div>
+      <Skeleton className="h-20 rounded-2xl" />
+      {[0, 1, 2].map((section) => (
+        <div key={section} className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-7">
+          <div className="space-y-2">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-3.5 w-full max-w-2xl" />
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {Array.from({ length: section === 2 ? 4 : 3 }, (_, index) => (
+              <div key={index} className="space-y-2">
+                <Skeleton className="h-3 w-40" />
+                <Skeleton className="h-10 w-full rounded-xl" />
+                <Skeleton className="h-3 w-[82%]" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function WorkspaceLoadingSkeleton({ activeTab }: { activeTab: AppTab }) {
   if (activeTab === "notifications" || activeTab === "users") {
     const isIdentityPage = activeTab === "users";
