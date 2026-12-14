@@ -1128,14 +1128,17 @@ def _skin_tone_analysis(
 # These thresholds control when the system abstains; they are not calibrated
 # probabilities. RetinaFace alignment is attempted per crop, with a direct-crop
 # fallback for small or difficult faces. Validate with labelled local test data.
-GENDER_MIN_CONFIDENCE = 60.0
-GENDER_MIN_SCORE_GAP = 15.0
+# More permissive abstention settings: these reduce "Uncertain" outputs.
+# They do NOT make the underlying DeepFace model more accurate or calibrate
+# its scores. Validate predictions on labelled images before deployment.
+GENDER_MIN_CONFIDENCE = 51.5
+GENDER_MIN_SCORE_GAP = 3.0
 GENDER_MIN_FACE_SIDE = 48
 GENDER_MODEL_INPUT_MIN_SIDE = 224
 GENDER_MODEL_INPUT_MAX_SIDE = 1024
 GENDER_CROP_MARGINS = (0.00, 0.10, 0.22)
 GENDER_CROP_WEIGHTS = (1.35, 1.00, 0.75)
-GENDER_MIN_CROP_AGREEMENT = 0.67
+GENDER_MIN_CROP_AGREEMENT = 0.50
 
 
 def _gender_scores_for_crop(face_crop: np.ndarray) -> tuple[float, float] | None:
@@ -1168,9 +1171,15 @@ def _gender_scores_for_crop(face_crop: np.ndarray) -> tuple[float, float] | None
             interpolation=cv2.INTER_AREA,
         )
 
-    def extract_scores(result: Any) -> tuple[float, float] | None:
+    def extract_scores(
+        result: Any, *, require_single_face: bool = True
+    ) -> tuple[float, float] | None:
+        # Never take result[0] from a multi-face crop: that may be a nearby
+        # person's score rather than the face currently being analyzed.
         if isinstance(result, list):
-            result = result[0] if result else {}
+            if not result or (require_single_face and len(result) != 1):
+                return None
+            result = result[0]
         scores = result.get("gender") if isinstance(result, dict) else None
         if not isinstance(scores, dict):
             return None
@@ -1205,7 +1214,7 @@ def _gender_scores_for_crop(face_crop: np.ndarray) -> tuple[float, float] | None
             align=True,
             silent=True,
         )
-        aligned_scores = extract_scores(aligned_result)
+        aligned_scores = extract_scores(aligned_result, require_single_face=True)
         if aligned_scores is not None:
             return aligned_scores
     except Exception:
@@ -1219,7 +1228,7 @@ def _gender_scores_for_crop(face_crop: np.ndarray) -> tuple[float, float] | None
         align=False,
         silent=True,
     )
-    return extract_scores(direct_result)
+    return extract_scores(direct_result, require_single_face=True)
 
 
 def _estimate_gender_presentation(
@@ -1441,6 +1450,18 @@ async def analyze_emotion(
                     "status": "not_checked",
                     "message": "The blink check could not be completed. Try again in brighter light with one face in view.",
                 }
+
+            # Camera captures must pass the blink challenge before any face
+            # attributes are analyzed. Uploaded photos omit liveness_frames and
+            # continue through the normal still-image validation path.
+            if liveness_check["status"] != "passed":
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "LIVENESS_FAILED",
+                        "message": liveness_check["message"] or "Liveness check failed. Please try again.",
+                    },
+                )
 
         results, detection_info = _detect_faces_with_multi_pass(
             image, settings, include_diagnostics=True

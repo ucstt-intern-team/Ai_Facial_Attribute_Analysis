@@ -6,12 +6,17 @@ import {
   AlertCircle,
   Camera,
   CameraOff,
+  CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   History as HistoryIcon,
   ImagePlus,
   LoaderCircle,
   ScanFace,
+  Search,
+  Users,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -84,6 +89,8 @@ type HistoryRow = {
   face_count: number;
   result_data: EmotionResult;
   created_at: string;
+  image_path: string | null;
+  image_url?: string | null;
 };
 
 type PageTab = "analysis" | "history";
@@ -119,9 +126,37 @@ export default function FaceRecognization() {
   const [tab, setTab] = useState<PageTab>("analysis");
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [historyFacePreviews, setHistoryFacePreviews] = useState<Record<string, Record<number, string>>>({});
   const [historyError, setHistoryError] = useState("");
   const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(null);
   const [historyDeleteTarget, setHistoryDeleteTarget] = useState<HistoryRow | null>(null);
+
+  useEffect(() => {
+    const item = history.find((entry) => entry.id === expandedHistoryId);
+    const faces = item?.result_data?.faces ?? [];
+    if (!item?.image_url || faces.length === 0 || historyFacePreviews[item.id]) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(item.image_url as string);
+        if (!response.ok) throw new Error("Could not load saved image.");
+        const blob = await response.blob();
+        const previews = await cropFacePreviews(blob, faces);
+        if (!cancelled) {
+          setHistoryFacePreviews((current) => ({ ...current, [item.id]: previews }));
+        }
+      } catch (cause) {
+        console.warn("Could not create face thumbnails for history:", cause);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [expandedHistoryId, history, historyFacePreviews]);
 
   useEffect(() => {
     if (!loading) return;
@@ -168,11 +203,23 @@ export default function FaceRecognization() {
         if (!user) throw new Error("Sign in to view your recognition history.");
         const { data, error: queryError } = await supabase
           .from("recognition_history")
-          .select("id,user_id,result_text,face_count,result_data,created_at")
+          .select("id,user_id,result_text,face_count,result_data,created_at,image_path")
           .order("created_at", { ascending: false })
           .limit(50);
         if (queryError) throw queryError;
-        if (active) setHistory((data ?? []) as HistoryRow[]);
+        const rows = (data ?? []) as HistoryRow[];
+        const rowsWithImages = await Promise.all(rows.map(async (row) => {
+          if (!row.image_path) return { ...row, image_url: null };
+          const { data: signed, error: signedError } = await supabase.storage
+            .from("recognition-images")
+            .createSignedUrl(row.image_path, 60 * 60);
+          if (signedError) {
+            console.error("Could not create history image URL:", signedError.message);
+            return { ...row, image_url: null };
+          }
+          return { ...row, image_url: signed.signedUrl };
+        }));
+        if (active) setHistory(rowsWithImages);
       } catch (cause) {
         if (active) setHistoryError(cause instanceof Error ? cause.message : "Could not load recognition history.");
       } finally {
@@ -299,7 +346,7 @@ export default function FaceRecognization() {
       setResult(nextResult);
       setFacePreviews(await cropFacePreviews(image, nextResult.faces));
       setSuccess(`Analysis complete. ${nextResult.faces.length} face${nextResult.faces.length === 1 ? "" : "s"} found.`);
-      void saveHistory(nextResult);
+      void saveHistory(nextResult, image, filename);
       setAnalysisProgress(100);
       await new Promise((resolve) => window.setTimeout(resolve, 350));
     } catch (cause) {
@@ -336,12 +383,28 @@ export default function FaceRecognization() {
     await runAnalysis(selectedImage, selectedImage.name);
   }
 
-  async function saveHistory(analysis: EmotionResult) {
+  async function saveHistory(analysis: EmotionResult, sourceImage: Blob, filename: string) {
+    let uploadedPath: string | null = null;
     try {
       const supabase = createClient();
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!user) throw new Error("Your session expired. Sign in again to save this result.");
+
+      const extensionFromName = filename.split(".").pop()?.toLowerCase();
+      const extension = extensionFromName && ["jpg", "jpeg", "png", "webp"].includes(extensionFromName)
+        ? extensionFromName
+        : sourceImage.type === "image/png" ? "png" : sourceImage.type === "image/webp" ? "webp" : "jpg";
+      uploadedPath = `${user.id}/${crypto.randomUUID()}.${extension}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("recognition-images")
+        .upload(uploadedPath, sourceImage, {
+          contentType: sourceImage.type || "image/jpeg",
+          upsert: false,
+        });
+      if (uploadError) throw uploadError;
+
       const resultText = buildResultText(analysis);
       const { data, error: insertError } = await supabase
         .from("recognition_history")
@@ -350,14 +413,27 @@ export default function FaceRecognization() {
           result_text: resultText,
           face_count: analysis.faces.length,
           result_data: analysis,
+          image_path: uploadedPath,
         })
-        .select("id,user_id,result_text,face_count,result_data,created_at")
+        .select("id,user_id,result_text,face_count,result_data,created_at,image_path")
         .single();
       if (insertError) throw insertError;
-      setHistory((current) => [data as HistoryRow, ...current]);
+
+      const { data: signed, error: signedError } = await supabase.storage
+        .from("recognition-images")
+        .createSignedUrl(uploadedPath, 60 * 60);
+      if (signedError) console.error("Could not create image preview URL:", signedError.message);
+
+      setHistory((current) => [{ ...(data as HistoryRow), image_url: signed?.signedUrl ?? null }, ...current]);
       setHistoryError("");
     } catch (cause) {
-      setHistoryError(cause instanceof Error ? cause.message : "Analysis finished, but the result could not be saved to history.");
+      if (uploadedPath) {
+        const supabase = createClient();
+        await supabase.storage.from("recognition-images").remove([uploadedPath]);
+      }
+      setHistoryError(cause instanceof Error
+        ? `Analysis finished, but saving history/image failed: ${cause.message}`
+        : "Analysis finished, but the result and image could not be saved.");
     }
   }
 
@@ -368,6 +444,12 @@ export default function FaceRecognization() {
       const supabase = createClient();
       const { error: deleteError } = await supabase.from("recognition_history").delete().eq("id", item.id);
       if (deleteError) throw deleteError;
+      if (item.image_path) {
+        const { error: storageError } = await supabase.storage
+          .from("recognition-images")
+          .remove([item.image_path]);
+        if (storageError) console.error("History row deleted, but its image could not be deleted:", storageError.message);
+      }
       setHistory((current) => current.filter((row) => row.id !== item.id));
       setHistoryDeleteTarget(null);
     } catch (cause) {
@@ -386,13 +468,24 @@ export default function FaceRecognization() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
+  const filteredHistory = history.filter((item) => {
+    const query = historySearch.trim().toLowerCase();
+    if (!query) return true;
+    const date = formatHistoryDate(item.created_at).toLowerCase();
+    const summary = item.result_text.toLowerCase();
+    return date.includes(query) || summary.includes(query) ||
+      `${item.face_count} faces`.includes(query) ||
+      `${item.face_count} face`.includes(query);
+  });
+  const totalHistoryFaces = history.reduce((total, item) => total + item.face_count, 0);
+
   return (
     <section className="mx-auto max-w-[1280px] space-y-5">
       <section aria-labelledby="recognition-guide-title" className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/50 dark:to-slate-900 sm:p-5">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"><ScanFace size={18} /></span>
           <div>
-            <h1 id="recognition-guide-title" className="text-sm font-bold text-slate-900 dark:text-white">What you can do here</h1>
+            <h1 id="recognition-guide-title" className="text-sm font-bold text-slate-100">What you can do here</h1>
             <p className="mt-1.5 max-w-5xl text-xs leading-5 text-slate-700 dark:text-slate-200">Analyze a live camera capture or upload an image to detect faces. For each face, review its crop, detection confidence, capture quality, estimated age and expression, and facial-presentation estimate. Camera analysis collects 24 frames and checks for a blink; uploaded images do not include this live check. Model estimates may be inaccurate, and facial presentation does not establish a person's gender identity.</p>
           </div>
         </div>
@@ -404,7 +497,7 @@ export default function FaceRecognization() {
         </div>
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900" role="tablist" aria-label="Recognition views">
           <button type="button" role="tab" aria-selected={tab === "analysis"} onClick={() => setTab("analysis")} className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${tab === "analysis" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}><ScanFace size={14} /> Analyze</button>
-          <button type="button" role="tab" aria-selected={tab === "history"} onClick={showHistory} className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${tab === "history" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}><HistoryIcon size={14} /> History</button>
+          <button type="button" role="tab" aria-selected={tab === "history"} onClick={showHistory} className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${tab === "history" ? "bg-sky-400 text-[#06101f] shadow-[0_0_18px_-5px_rgba(56,189,248,0.8)]" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}><HistoryIcon size={14} /> History</button>
         </div>
       </div>
 
@@ -413,21 +506,21 @@ export default function FaceRecognization() {
       {tab === "analysis" ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(340px,.9fr)_minmax(0,1.1fr)]">
           <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-            <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-700"><h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100"><Camera size={17} className="text-blue-600 dark:text-blue-400" />Camera and image</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">For the camera check, blink once slowly while the frames are collected.</p></div>
+            <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-700"><h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100"><Camera size={17} className="text-blue-600 dark:text-blue-400" />Camera and image</h2><p className="mt-1 text-xs text-slate-500">For the camera check, blink once slowly while the frames are collected.</p></div>
             <div className="space-y-5 p-4 sm:p-5">
               <div className="relative aspect-video overflow-hidden rounded-2xl bg-[#091729]">
                 {cameraReady ? <video ref={videoRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" /> : <div className="absolute inset-0 flex flex-col items-center justify-center text-white"><CameraOff size={30} className="text-blue-200" /><p className="mt-3 text-sm">Camera is not connected</p></div>}
               </div>
-              {(cameraCaptureBusy || capturedFrameCount > 0) && <div role="status" aria-live="polite" className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/40">
-                <div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-emerald-950 dark:text-emerald-100">{cameraCaptureBusy ? "Collecting live camera frames" : loading ? "Frames collected · analyzing" : "Camera capture complete"}</p><span className="shrink-0 font-mono text-xs font-bold tabular-nums text-emerald-800 dark:text-emerald-200">{capturedFrameCount}/{LIVENESS_FRAME_COUNT}</span></div>
-                <div role="progressbar" aria-label="Camera frames collected" aria-valuemin={0} aria-valuemax={LIVENESS_FRAME_COUNT} aria-valuenow={capturedFrameCount} className="h-2 overflow-hidden rounded-full bg-emerald-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-500 transition-[width] duration-150 ease-out dark:bg-emerald-400" style={{ width: `${(capturedFrameCount / LIVENESS_FRAME_COUNT) * 100}%` }} /></div>
+              {(cameraReady || cameraCaptureBusy || capturedFrameCount > 0) && <div role="status" aria-live="polite" className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/40">
+                <div className="flex items-center justify-between gap-3"><p className="text-xs font-semibold text-emerald-950 dark:text-emerald-100">{cameraCaptureBusy ? "Liveness check · collecting frames" : loading ? "Liveness passed · analyzing faces" : capturedFrameCount > 0 ? "Liveness capture complete" : "Liveness check ready"}</p><span className="shrink-0 font-mono text-xs font-bold tabular-nums text-emerald-800 dark:text-emerald-200">{capturedFrameCount}/{LIVENESS_FRAME_COUNT}</span></div>
+                <div role="progressbar" aria-label="Liveness camera frames collected" aria-valuemin={0} aria-valuemax={LIVENESS_FRAME_COUNT} aria-valuenow={capturedFrameCount} className="h-2 overflow-hidden rounded-full bg-emerald-100 dark:bg-slate-800"><div className="h-full rounded-full bg-emerald-500 transition-[width] duration-150 ease-out dark:bg-emerald-400" style={{ width: `${(capturedFrameCount / LIVENESS_FRAME_COUNT) * 100}%` }} /></div>
                 <div aria-hidden="true" className="grid grid-cols-12 gap-1">{Array.from({ length: LIVENESS_FRAME_COUNT }, (_, index) => <span key={index} className={`h-1 rounded-full transition-colors ${index < capturedFrameCount ? "bg-emerald-500 dark:bg-emerald-400" : "bg-emerald-100 dark:bg-slate-700"}`} />)}</div>
-                <p className="text-[11px] leading-4 text-emerald-900/80 dark:text-emerald-100/80">{cameraCaptureBusy ? "Keep your face in view and blink once slowly while the green line fills." : "The live sequence is ready. The result below will include the basic blink check."}</p>
+                <p className="text-[11px] leading-4 text-emerald-900/80 dark:text-emerald-100/80">{cameraCaptureBusy ? "Keep one real face in view and blink once slowly while frames are collected." : loading ? "The blink check passed. Face analysis is running in the background." : capturedFrameCount > 0 ? "The live sequence has been captured. Start a new check if you need to retry." : "Camera is ready. Press the liveness button and blink once slowly."}</p>
               </div>}
               <div className="flex flex-wrap gap-2">
                 {!cameraReady ? <button type="button" onClick={() => void startCamera()} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition hover:bg-blue-800"><Camera size={15} />Start camera</button> : <><button type="button" onClick={() => void analyzeCamera()} disabled={loading || cameraCaptureBusy} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition hover:bg-blue-800 disabled:opacity-50">{loading || cameraCaptureBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Activity size={15} />}{cameraCaptureBusy ? "Collecting frames…" : loading ? "Checking…" : "Analyze and check liveness"}</button><button type="button" onClick={stopCamera} disabled={loading || cameraCaptureBusy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"><CameraOff size={14} />Stop</button></>}
               </div>
-              {loading && <div role="status" aria-live="polite" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/40">
+              {loading && !cameraReady && <div role="status" aria-live="polite" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/40">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-xs font-semibold text-emerald-950 dark:text-emerald-100">{analysisProgress >= 100 ? "Analysis complete" : "Analyzing faces…"}</p>
                   <div className="flex items-center gap-3">
@@ -448,18 +541,209 @@ export default function FaceRecognization() {
             </div>
           </section>
 
-          <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Analysis results</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Each detected face is shown with its own crop and capture checks.</p></div>{result && <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{result.faces.length} {result.faces.length === 1 ? "face" : "faces"}</span>}</div>
-            {!result ? <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl bg-slate-50 text-center dark:bg-slate-800"><ScanFace size={32} className="text-blue-600 dark:text-blue-300" /><p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-100">No analysis yet</p><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Capture a frame or upload an image to begin.</p></div> : result.faces.length === 0 ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">No faces were detected.</p> : <div className="space-y-4">
-              <LivenessSummary check={result.liveness_check} />
-              {result.faces.map((face) => <FaceResultCard key={face.face_index} face={face} preview={facePreviews[face.face_index]} />)}
-            </div>}
+          <section className="rounded-[28px] border border-white/10 bg-[#080f1d] p-4 shadow-[0_24px_70px_-38px_rgba(0,0,0,0.9)] sm:p-5">
+            <div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Analysis results</h2><p className="mt-1 text-xs text-slate-500">Each detected face is shown with its own crop and capture checks.</p></div>{result && <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{result.faces.length} {result.faces.length === 1 ? "face" : "faces"}</span>}</div>
+            {!result ? (
+              <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl bg-slate-50 text-center dark:bg-slate-800">
+                <ScanFace size={32} className="text-blue-600 dark:text-blue-300" />
+                <p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-100">No analysis yet</p>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Capture a frame or upload an image to begin.</p>
+              </div>
+            ) : result.faces.length === 0 ? (
+              <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">No faces were detected.</p>
+            ) : (
+              <div className="space-y-4">
+                <LivenessSummary check={result.liveness_check} />
+                {result.faces.map((face) => (
+                  <FaceResultCard key={face.face_index} face={face} preview={facePreviews[face.face_index]} />
+                ))}
+              </div>
+            )}
           </section>
         </div>
       ) : (
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-700 sm:px-6"><div><h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Your recognition history</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Text summaries and analysis details saved to your account. Source images are not stored here.</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Latest 50</span></div>
-          {historyLoading ? <div role="status" aria-label="Loading recognition history" aria-busy="true" className="divide-y divide-slate-100 dark:divide-slate-700"><span className="sr-only">Loading recognition history…</span>{Array.from({ length: 4 }, (_, index) => <div key={index} className="flex items-start gap-4 px-5 py-5 sm:px-6"><Skeleton className="mt-0.5 size-10 shrink-0 rounded-xl" /><div className="min-w-0 flex-1 space-y-3"><div className="flex flex-wrap items-center gap-3"><Skeleton className="h-4 w-28" /><Skeleton className="h-3 w-36" /></div><Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-[82%]" /></div><Skeleton className="size-9 shrink-0 rounded-xl" /></div>)}</div> : history.length ? <ul className="divide-y divide-slate-100 dark:divide-slate-700">{history.map((item) => <li key={item.id} className="flex items-start gap-4 px-5 py-5 sm:px-6"><span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><HistoryIcon size={18} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{item.face_count} {item.face_count === 1 ? "face" : "faces"} analyzed</p><span className="text-[11px] text-slate-500 dark:text-slate-400">{formatHistoryDate(item.created_at)}</span></div><p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-600 dark:text-slate-300">{item.result_text}</p></div><button type="button" onClick={() => setHistoryDeleteTarget(item)} disabled={deletingHistoryId === item.id} aria-label="Delete recognition history item" title="Delete history item" className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-rose-950/60 dark:hover:text-rose-300">{deletingHistoryId === item.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={16} />}</button></li>)}</ul> : <div className="flex min-h-[240px] flex-col items-center justify-center px-6 text-center"><HistoryIcon size={30} className="text-blue-500" /><h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">No recognition history yet</h3><p className="mt-1 max-w-sm text-xs leading-5 text-slate-600 dark:text-slate-300">Completed analyses will be saved here so you can review or remove them later.</p><button type="button" onClick={() => setTab("analysis")} className="mt-4 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-800">Start an analysis</button></div>}
+        <section className="space-y-5">
+          <div className="relative isolate overflow-hidden rounded-[28px] border border-sky-400/20 bg-[#050b18] p-6 text-white shadow-[0_24px_80px_-28px_rgba(14,165,233,0.35)] sm:p-8">
+            <div className="pointer-events-none absolute -right-12 -top-16 size-64 rounded-full bg-sky-400/20 blur-[90px]" />
+            <div className="pointer-events-none absolute -bottom-24 right-1/3 size-64 rounded-full bg-indigo-500/20 blur-[100px]" />            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-300/70 to-transparent" />
+            <div className="relative flex flex-wrap items-end justify-between gap-5">
+              <div>
+                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-sky-300/25 bg-sky-300/10 px-3 py-1.5 text-[10px] font-bold tracking-[0.2em] text-sky-200">
+                  <HistoryIcon size={13} /> PERSONAL ACTIVITY
+                </div>
+                <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">Recognition history</h2>
+                <p className="mt-2 max-w-xl text-xs leading-5 text-slate-400 sm:text-sm">A timeline of your previous face analysis sessions. Revisit saved results whenever you need them.</p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 shadow-inner shadow-white/[0.03] backdrop-blur-xl">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Saved sessions</p>
+                <p className="mt-1 text-3xl font-black tabular-nums text-white">{history.length}<span className="ml-1 text-sm font-medium text-slate-500">/ 50</span></p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="group flex items-center gap-4 rounded-2xl border border-sky-400/15 bg-[#0b1425] p-4 shadow-[0_12px_35px_-22px_rgba(56,189,248,0.45)] transition hover:border-sky-300/35">
+              <span className="flex size-11 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-300/10 text-sky-300 shadow-[0_0_22px_-8px_rgba(56,189,248,0.8)]"><HistoryIcon size={20} /></span>
+              <div><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500">Total saved analyses</p><p className="mt-0.5 text-2xl font-black text-white tabular-nums">{history.length}</p></div>
+            </div>
+            <div className="group flex items-center gap-4 rounded-2xl border border-amber-300/15 bg-[#0b1425] p-4 shadow-[0_12px_35px_-22px_rgba(251,191,36,0.35)] transition hover:border-amber-200/35">
+              <span className="flex size-11 items-center justify-center rounded-xl border border-amber-300/20 bg-amber-300/10 text-amber-300 shadow-[0_0_22px_-8px_rgba(251,191,36,0.8)]"><Users size={20} /></span>
+              <div><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-500">Faces analyzed</p><p className="mt-0.5 text-2xl font-black text-white tabular-nums">{totalHistoryFaces}</p></div>
+            </div>
+          </div>
+
+          <div className="rounded-[28px] border border-white/10 bg-[#080f1d] p-4 shadow-[0_24px_70px_-38px_rgba(0,0,0,0.9)] sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-100">Recent activity</h3>
+                <p className="mt-1 text-xs text-slate-500">Your newest analysis results appear first.</p>
+              </div>
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">Latest 50</span>
+            </div>
+
+            <div className="relative mb-5">
+              <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sky-300" />
+              <input
+                type="search"
+                value={historySearch}
+                onChange={(event) => setHistorySearch(event.target.value)}
+                placeholder="Search by date, face count, emotion or result…"
+                aria-label="Search recognition history"
+                className="h-12 w-full rounded-xl border border-white/10 bg-[#050b16] pl-10 pr-4 text-xs text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-400/60 focus:ring-4 focus:ring-sky-400/10"
+              />
+            </div>
+
+            {historyLoading ? (
+              <div role="status" aria-label="Loading recognition history" aria-busy="true" className="space-y-3">
+                <span className="sr-only">Loading recognition history…</span>
+                {Array.from({ length: 4 }, (_, index) => <div key={index} className="flex items-center gap-4 rounded-2xl border border-slate-100 p-4 dark:border-slate-800"><Skeleton className="size-12 shrink-0 rounded-2xl" /><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-2/3" /></div><Skeleton className="size-9 rounded-xl" /></div>)}
+              </div>
+            ) : filteredHistory.length ? (
+              <div className="space-y-3">
+                {filteredHistory.map((item) => {
+                  const expanded = expandedHistoryId === item.id;
+                  const faces = item.result_data?.faces ?? [];
+                  const dominant = faces.length
+                    ? faces.reduce<Record<string, number>>((counts, face) => {
+                        const key = face.dominant_emotion || "unknown";
+                        counts[key] = (counts[key] ?? 0) + 1;
+                        return counts;
+                      }, {})
+                    : {};
+                  const emotionSummary = Object.entries(dominant)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 3)
+                    .map(([emotion, count]) => `${emotion} ×${count}`)
+                    .join(" · ");
+
+                  return (
+                    <article key={item.id} className={`overflow-hidden rounded-2xl border transition-all duration-300 ${expanded ? "border-sky-300/40 bg-[#0d1b30] shadow-[0_0_35px_-18px_rgba(56,189,248,0.45)]" : "border-white/[0.08] bg-[#0b1423] hover:border-sky-300/25 hover:bg-[#0d192b]"}`}>
+                      <div className="flex items-start gap-3 p-4 sm:items-center sm:gap-4 sm:p-5">
+                        <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-sky-300/20 bg-gradient-to-br from-sky-300/15 to-indigo-400/10 text-sky-300 shadow-[0_0_24px_-10px_rgba(56,189,248,0.8)]">
+                          <ScanFace size={21} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="text-sm font-bold text-slate-100">{item.face_count} {item.face_count === 1 ? "face" : "faces"} analyzed</h4>
+                            <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">Saved</span>
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                            <span className="inline-flex items-center gap-1.5"><CalendarDays size={12} />{formatHistoryDate(item.created_at)}</span>
+                            {emotionSummary && <span className="capitalize">{emotionSummary}</span>}
+                          </div>
+                          <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-400">{item.result_text}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1 self-start sm:self-center">
+                          <button type="button" onClick={() => setExpandedHistoryId(expanded ? null : item.id)} aria-expanded={expanded} aria-label={expanded ? "Collapse analysis details" : "View analysis details"} className="inline-flex size-9 items-center justify-center rounded-xl border border-white/[0.08] text-slate-500 transition hover:border-sky-300/25 hover:bg-sky-300/10 hover:text-sky-200">
+                            {expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                          </button>
+                          <button type="button" onClick={() => setHistoryDeleteTarget(item)} disabled={deletingHistoryId === item.id} aria-label="Delete recognition history item" title="Delete history item" className="inline-flex size-9 items-center justify-center rounded-xl border border-white/[0.08] text-slate-500 transition hover:border-rose-400/25 hover:bg-rose-400/10 hover:text-rose-300 disabled:opacity-50">
+                            {deletingHistoryId === item.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={16} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {expanded && (
+                        <div className="border-t border-white/[0.08] bg-[#070e1a] px-4 py-4 sm:px-5">
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <p className="text-xs font-bold text-slate-100">Analysis details</p>
+                            <span className="text-[10px] text-slate-500">Session summary</span>
+                          </div>
+                          {item.image_url ? (
+                            <div className="mb-4">
+                              <p className="mb-2 text-[11px] font-semibold text-slate-400">Original analyzed image</p>
+                              <img
+                                src={item.image_url}
+                                alt="Original image saved with this analysis"
+                                className="max-h-[360px] w-full rounded-xl border border-white/10 bg-black/20 object-contain"
+                              />
+                            </div>
+                          ) : item.image_path ? (
+                            <p className="mb-4 text-[11px] text-amber-300">Image is saved, but its preview could not be loaded. Reopen History to try again.</p>
+                          ) : (
+                            <p className="mb-4 text-[11px] text-slate-500">No original image was saved for this older analysis.</p>
+                          )}
+                          {faces.length ? (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              {faces.map((face) => {
+                                const emotion = emotions.find((entry) => entry.key === face.dominant_emotion.toLowerCase());
+                                return (
+                                  <div key={face.face_index} className="rounded-xl border border-white/[0.07] bg-[#0c1728] p-3">
+                                    <div className="flex items-center gap-3">
+                                      {historyFacePreviews[item.id]?.[face.face_index] ? (
+                                        <img
+                                          src={historyFacePreviews[item.id][face.face_index]}
+                                          alt={`Face ${face.face_index + 1} thumbnail`}
+                                          className="size-16 shrink-0 rounded-lg border border-sky-300/20 bg-black/20 object-cover"
+                                        />
+                                      ) : (
+                                        <span className="flex size-16 shrink-0 items-center justify-center rounded-lg border border-sky-300/20 bg-sky-300/10 text-lg font-black text-sky-200">
+                                          {face.face_index + 1}
+                                        </span>
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-xs font-bold text-slate-100">Face No. {face.face_index + 1}</p>
+                                        <p className="mt-1 text-[11px] font-semibold text-sky-300">{emotion?.emoji ?? "🙂"} {face.dominant_emotion}</p>
+                                      </div>
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-2 gap-2 text-[10px] text-slate-600 dark:text-slate-300">
+                                      <span>Estimated age: <b className="text-slate-200">{face.age ?? "N/A"}</b></span>
+                                      <span>Quality: <b className="capitalize text-slate-800 dark:text-slate-100">{face.face_quality?.label ?? "N/A"}</b></span>
+                                      <span>Presentation: <b className="text-slate-200">{face.gender_estimate ?? "N/A"}</b></span>
+                                      <span>Skin shade: <b className="text-slate-200">{face.skin_tone?.label ?? "N/A"}</b></span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="whitespace-pre-wrap text-xs leading-5 text-slate-600 dark:text-slate-300">{item.result_text}</p>
+                          )}
+                          {item.result_data?.liveness_check && (
+                            <p className="mt-3 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-400">
+                              Liveness check: <span className="font-semibold capitalize">{item.result_data.liveness_check.status.replaceAll("_", " ")}</span> · {item.result_data.liveness_check.message}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex min-h-[230px] flex-col items-center justify-center rounded-2xl border border-dashed border-sky-300/20 bg-[#050b16] px-6 text-center">
+                <span className="flex size-14 items-center justify-center rounded-2xl border border-sky-300/20 bg-sky-300/10 text-sky-300"><HistoryIcon size={25} /></span>
+                <h3 className="mt-4 text-sm font-bold text-slate-100">{historySearch ? "No matching results" : "Your history is empty"}</h3>
+                <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">{historySearch ? "Try another keyword, date, emotion or face count." : "Your completed face analyses will appear here automatically."}</p>
+                {historySearch ? (
+                  <button type="button" onClick={() => setHistorySearch("")} className="mt-4 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/[0.08]">Clear search</button>
+                ) : (
+                  <button type="button" onClick={() => setTab("analysis")} className="mt-4 rounded-xl border border-sky-300/20 bg-sky-300/10 px-4 py-2.5 text-xs font-bold text-sky-200 transition hover:bg-sky-300/20">Start an analysis</button>
+                )}
+              </div>
+            )}
+            <p className="mt-4 text-center text-[10px] leading-4 text-slate-600">Analysis results and original images are saved securely in your recognition history.</p>
+          </div>
         </section>
       )}
 
