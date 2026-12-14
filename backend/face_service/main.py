@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import tempfile
 import json
 import logging
 import math
@@ -27,10 +25,10 @@ from supabase import Client, create_client
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
-# Load the shared frontend environment file. Existing process environment
-# variables take priority; .env.local can override only missing values.
-load_dotenv(REPOSITORY_ROOT / "frontend" / ".env", override=False)
-load_dotenv(REPOSITORY_ROOT / "frontend" / ".env.local", override=False)
+# Load project-level environment files. Existing process environment variables
+# take priority; .env.local supplies values that are not already defined.
+load_dotenv(REPOSITORY_ROOT / ".env", override=False)
+load_dotenv(REPOSITORY_ROOT / ".env.local", override=False)
 
 FACE_MODELS = ("Facenet512", "ArcFace")
 DEEPFACE_BENCHMARK_MODELS = (
@@ -826,7 +824,7 @@ def _detect_faces_with_multi_pass(
         try:
             detected = DeepFace.analyze(
                 img_path=detector_image,
-                actions=["age", "emotion", "gender"],
+                actions=["age"],
                 detector_backend=backend,
                 enforce_detection=True,
                 align=True,
@@ -1126,6 +1124,247 @@ def _skin_tone_analysis(
     }
 
 
+# Gender-presentation classifier settings.
+# These thresholds control when the system abstains; they are not calibrated
+# probabilities. RetinaFace alignment is attempted per crop, with a direct-crop
+# fallback for small or difficult faces. Validate with labelled local test data.
+GENDER_MIN_CONFIDENCE = 60.0
+GENDER_MIN_SCORE_GAP = 15.0
+GENDER_MIN_FACE_SIDE = 48
+GENDER_MODEL_INPUT_MIN_SIDE = 224
+GENDER_MODEL_INPUT_MAX_SIDE = 1024
+GENDER_CROP_MARGINS = (0.00, 0.10, 0.22)
+GENDER_CROP_WEIGHTS = (1.35, 1.00, 0.75)
+GENDER_MIN_CROP_AGREEMENT = 0.67
+
+
+def _gender_scores_for_crop(face_crop: np.ndarray) -> tuple[float, float] | None:
+    """Return DeepFace's male/female scores for one sufficiently clear face crop."""
+    if face_crop is None or not isinstance(face_crop, np.ndarray) or face_crop.size == 0:
+        return None
+    if face_crop.ndim != 3 or face_crop.shape[2] != 3:
+        return None
+
+    height, width = face_crop.shape[:2]
+    if min(height, width) < GENDER_MIN_FACE_SIDE:
+        return None
+
+    # DeepFace receives OpenCV BGR arrays. Upscaling helps the model process
+    # small detected faces, but cannot recreate detail missing from the photo.
+    scale = GENDER_MODEL_INPUT_MIN_SIDE / float(min(height, width))
+    if scale > 1.0:
+        face_crop = cv2.resize(
+            face_crop,
+            (max(1, int(round(width * scale))), max(1, int(round(height * scale)))),
+            interpolation=cv2.INTER_CUBIC,
+        )
+    height, width = face_crop.shape[:2]
+    largest = max(height, width)
+    if largest > GENDER_MODEL_INPUT_MAX_SIDE:
+        scale = GENDER_MODEL_INPUT_MAX_SIDE / float(largest)
+        face_crop = cv2.resize(
+            face_crop,
+            (max(1, int(round(width * scale))), max(1, int(round(height * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+
+    def extract_scores(result: Any) -> tuple[float, float] | None:
+        if isinstance(result, list):
+            result = result[0] if result else {}
+        scores = result.get("gender") if isinstance(result, dict) else None
+        if not isinstance(scores, dict):
+            return None
+        normalized: dict[str, float] = {}
+        for label, score in scores.items():
+            try:
+                value = float(score)
+                if math.isfinite(value) and 0.0 <= value <= 100.0:
+                    normalized[str(label).strip().lower()] = value
+            except (TypeError, ValueError):
+                continue
+        male_score = normalized.get("man", normalized.get("male"))
+        female_score = normalized.get("woman", normalized.get("female"))
+        if male_score is None or female_score is None:
+            return None
+        total = male_score + female_score
+        if total <= 0:
+            return None
+        return (male_score * 100.0 / total, female_score * 100.0 / total)
+
+    # First ask RetinaFace to locate and align the face inside this crop. This
+    # can reduce errors caused by tilted heads or loose detector bounding boxes.
+    # If that detector cannot find a face (common with small group-photo faces),
+    # fall back to the already-cropped image so one failed alignment does not
+    # discard the sample.
+    try:
+        aligned_result = DeepFace.analyze(
+            img_path=face_crop,
+            actions=["gender"],
+            detector_backend="retinaface",
+            enforce_detection=True,
+            align=True,
+            silent=True,
+        )
+        aligned_scores = extract_scores(aligned_result)
+        if aligned_scores is not None:
+            return aligned_scores
+    except Exception:
+        logger.debug("RetinaFace gender-crop alignment failed; using direct crop", exc_info=True)
+
+    direct_result = DeepFace.analyze(
+        img_path=face_crop,
+        actions=["gender"],
+        detector_backend="skip",
+        enforce_detection=False,
+        align=False,
+        silent=True,
+    )
+    return extract_scores(direct_result)
+
+
+def _estimate_gender_presentation(
+    image: np.ndarray, region: dict[str, Any]
+) -> tuple[str, float | None]:
+    """Estimate visible facial presentation from weighted views of one face."""
+    try:
+        if image is None or not isinstance(image, np.ndarray) or image.size == 0:
+            return "Uncertain", None
+
+        x = max(0, int(region.get("x", 0)))
+        y = max(0, int(region.get("y", 0)))
+        w = max(0, int(region.get("w", 0)))
+        h = max(0, int(region.get("h", 0)))
+        if w < GENDER_MIN_FACE_SIDE or h < GENDER_MIN_FACE_SIDE:
+            return "Uncertain", None
+
+        image_h, image_w = image.shape[:2]
+        crop_scores: list[tuple[float, float]] = []
+        crop_weights: list[float] = []
+
+        # Evaluate the detector's face box and two modest context margins.
+        # Very wide margins can include hair/background and reduce reliability.
+        for margin, weight in zip(GENDER_CROP_MARGINS, GENDER_CROP_WEIGHTS):
+            pad_x = int(round(w * margin))
+            pad_y = int(round(h * margin))
+            x0 = max(0, x - pad_x)
+            y0 = max(0, y - pad_y)
+            x1 = min(image_w, x + w + pad_x)
+            y1 = min(image_h, y + h + pad_y)
+            face_crop = image[y0:y1, x0:x1]
+            if face_crop.size == 0 or min(face_crop.shape[:2]) < GENDER_MIN_FACE_SIDE:
+                continue
+            try:
+                scores = _gender_scores_for_crop(face_crop)
+                if scores is not None:
+                    crop_scores.append(scores)
+                    crop_weights.append(weight)
+            except Exception:
+                logger.debug("A gender crop variant failed", exc_info=True)
+
+        if not crop_scores:
+            return "Uncertain", None
+
+        weights = np.asarray(crop_weights, dtype=np.float64)
+        weights /= weights.sum()
+        male_values = np.asarray([score[0] for score in crop_scores], dtype=np.float64)
+        female_values = np.asarray([score[1] for score in crop_scores], dtype=np.float64)
+        male_score = float(np.average(male_values, weights=weights))
+        female_score = float(np.average(female_values, weights=weights))
+        confidence = max(male_score, female_score)
+        score_gap = abs(male_score - female_score)
+
+        # Require agreement across crop variants; otherwise abstain instead of
+        # presenting a weak estimate as a certain answer.
+        winners = [male > female for male, female in crop_scores]
+        agreement = max(sum(winners), len(winners) - sum(winners)) / len(winners)
+        if (
+            confidence < GENDER_MIN_CONFIDENCE
+            or score_gap < GENDER_MIN_SCORE_GAP
+            or agreement < GENDER_MIN_CROP_AGREEMENT
+        ):
+            return "Uncertain", round(confidence, 1)
+
+        return ("Male" if male_score > female_score else "Female"), round(confidence, 1)
+    except Exception:
+        logger.exception("Per-face gender presentation estimation failed")
+        return "Uncertain", None
+
+
+# Emotion analysis is performed on each detected face separately. These values
+# are estimates of visible expression, not a measurement of someone's feelings.
+EMOTION_CROP_MARGINS = (0.08, 0.16)
+EMOTION_MIN_TOP_SCORE = 30.0
+EMOTION_MIN_AGREEMENT = 0.50
+
+def _emotion_scores_for_crop(face_crop: np.ndarray) -> dict[str, float] | None:
+    if face_crop.size == 0 or min(face_crop.shape[:2]) < 32:
+        return None
+    # Upscale small face crops to help the expression model read facial details.
+    h, w = face_crop.shape[:2]
+    if min(h, w) < 160:
+        scale = min(3.0, 160.0 / min(h, w))
+        face_crop = cv2.resize(face_crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    result = DeepFace.analyze(
+        img_path=face_crop,
+        actions=["emotion"],
+        detector_backend="skip",
+        enforce_detection=False,
+        align=False,
+        silent=True,
+    )
+    if isinstance(result, list):
+        result = result[0] if result else {}
+    raw = result.get("emotion") if isinstance(result, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    scores: dict[str, float] = {}
+    for key, value in raw.items():
+        try:
+            number = float(value)
+            if math.isfinite(number) and number >= 0:
+                scores[str(key).lower()] = number
+        except (TypeError, ValueError):
+            continue
+    total = sum(scores.values())
+    if not scores or total <= 0:
+        return None
+    # DeepFace normally returns percentages. Normalize defensively.
+    return {key: value * 100.0 / total for key, value in scores.items()}
+
+def _estimate_face_emotion(
+    image: np.ndarray, region: dict[str, Any]
+) -> tuple[str, dict[str, float], float | None]:
+    x, y = max(0, int(region.get("x", 0))), max(0, int(region.get("y", 0)))
+    w, h = max(0, int(region.get("w", 0))), max(0, int(region.get("h", 0)))
+    if w < 32 or h < 32:
+        return "uncertain", {}, None
+    variants: list[dict[str, float]] = []
+    for margin in EMOTION_CROP_MARGINS:
+        px, py = int(w * margin), int(h * margin)
+        crop = image[max(0, y-py):min(image.shape[0], y+h+py),
+                     max(0, x-px):min(image.shape[1], x+w+px)]
+        try:
+            scores = _emotion_scores_for_crop(crop)
+            if scores:
+                variants.append(scores)
+        except Exception:
+            logger.debug("An emotion crop variant failed", exc_info=True)
+    if not variants:
+        return "uncertain", {}, None
+    labels = sorted({label for row in variants for label in row})
+    averaged = {label: float(np.mean([row.get(label, 0.0) for row in variants])) for label in labels}
+    total = sum(averaged.values())
+    if total > 0:
+        averaged = {label: value * 100.0 / total for label, value in averaged.items()}
+    ranked = sorted(averaged.items(), key=lambda item: item[1], reverse=True)
+    top_label, top_score = ranked[0]
+    winners = [max(row.items(), key=lambda item: item[1])[0] for row in variants if row]
+    agreement = sum(label == top_label for label in winners) / max(1, len(winners))
+    if top_score < EMOTION_MIN_TOP_SCORE or agreement < EMOTION_MIN_AGREEMENT:
+        return "uncertain", {k: round(v, 2) for k, v in averaged.items()}, round(top_score, 1)
+    return top_label, {k: round(v, 2) for k, v in averaged.items()}, round(top_score, 1)
+
+
 @app.post("/emotion/analyze")
 async def analyze_emotion(
     file: UploadFile = File(...),
@@ -1234,14 +1473,9 @@ async def analyze_emotion(
         faces: list[dict[str, Any]] = []
         for index, face in enumerate(results):
             region = face.get("region") or {}
-            emotions = {}
-            for key, value in (face.get("emotion") or {}).items():
-                try:
-                    numeric_value = float(value)
-                    if math.isfinite(numeric_value):
-                        emotions[key] = round(numeric_value, 2)
-                except (TypeError, ValueError):
-                    continue
+            dominant_emotion, emotions, emotion_confidence = _estimate_face_emotion(
+                image, region
+            )
 
             confidence = face.get("face_confidence")
             try:
@@ -1257,32 +1491,13 @@ async def analyze_emotion(
             except (TypeError, ValueError):
                 age_result = None
 
-            # DeepFace's gender classifier estimates visual presentation only.
-            # It cannot determine a person's gender identity. Use "Uncertain"
-            # when the model's strongest score is below the chosen threshold.
-            gender_scores = face.get("gender") or {}
-            gender_estimate = "Uncertain"
-            gender_confidence = None
-            if isinstance(gender_scores, dict):
-                normalized_scores: dict[str, float] = {}
-                for label, score in gender_scores.items():
-                    try:
-                        numeric_score = float(score)
-                        if math.isfinite(numeric_score):
-                            normalized_scores[str(label).strip().lower()] = numeric_score
-                    except (TypeError, ValueError):
-                        continue
-
-                if normalized_scores:
-                    strongest_label, strongest_score = max(
-                        normalized_scores.items(), key=lambda item: item[1]
-                    )
-                    gender_confidence = round(strongest_score, 1)
-                    if strongest_score >= 60:
-                        if strongest_label in {"man", "male"}:
-                            gender_estimate = "Male"
-                        elif strongest_label in {"woman", "female"}:
-                            gender_estimate = "Female"
+            # Run gender estimation on this face's own crop rather than reusing
+            # the full-image detector result. This helps keep group-photo faces
+            # from being associated with another person's score.
+            # This is only a visual-presentation estimate, not gender identity.
+            gender_estimate, gender_confidence = _estimate_gender_presentation(
+                image, region
+            )
 
             face_quality = _face_capture_quality(
                 image,
@@ -1297,7 +1512,8 @@ async def analyze_emotion(
                 "age": age_result,
                 "gender_estimate": gender_estimate,
                 "gender_confidence": gender_confidence,
-                "dominant_emotion": face.get("dominant_emotion") or "unknown",
+                "dominant_emotion": dominant_emotion,
+                "emotion_confidence": emotion_confidence,
                 "emotions": emotions,
                 "bounding_box": {
                     "x": int(region.get("x", 0)),
@@ -1328,381 +1544,6 @@ async def analyze_emotion(
             detail="Face analysis failed. Check the backend logs.",
         ) from error
 
-
-@app.post("/video/search")
-async def search_face_in_video(
-    reference_image: UploadFile = File(...),
-    video_file: UploadFile = File(...),
-    identity: tuple[str, Client] = Depends(authenticated_user),
-    api_secret: str | None = Header(default=None, alias="X-Face-API-Secret"),
-) -> dict[str, Any]:
-    """
-    Search for a reference person's face in a video.
-
-    Uses the existing Facenet512 and ArcFace models
-    and their configured Euclidean-distance thresholds.
-
-    Results are potential matches, not confirmed identity.
-    """
-
-    user_id, _ = identity
-
-    # 1. Internal API authentication
-    expected_secret = os.getenv("FACE_API_SECRET")
-
-    if not expected_secret:
-        raise HTTPException(
-            status_code=503,
-            detail="Face API secret is not configured."
-        )
-
-    if not api_secret or not secrets.compare_digest(
-        api_secret, expected_secret
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid internal API credentials."
-        )
-
-    enforce_rate_limit(f"video-search:user:{user_id}", 5)
-
-    # 2. Upload limitations
-    MAX_VIDEO_BYTES = 100 * 1024 * 1024
-    MAX_VIDEO_DURATION = 120
-    SAMPLE_INTERVAL = 1.0
-    MAX_FACES_PER_FRAME = 10
-
-    if reference_image.content_type not in {
-        "image/jpeg", "image/png", "image/webp"
-    }:
-        raise HTTPException(
-            status_code=415,
-            detail="Reference image must be JPEG, PNG, or WebP."
-        )
-
-    if video_file.content_type not in {
-        "video/mp4", "video/quicktime"
-    }:
-        raise HTTPException(
-            status_code=415,
-            detail="Upload an MP4 or MOV video."
-        )
-
-    # 3. Read and validate reference image
-    raw_image = await reference_image.read(MAX_IMAGE_BYTES + 1)
-
-    reference = decode_image(raw_image)
-
-    settings = get_face_settings()
-    model_names = settings["embedding_models"]
-
-    # 4. Detect faces using the same preprocessing for both inputs
-    def extract_face_crops(image: np.ndarray) -> list[dict[str, Any]]:
-        try:
-            detected = DeepFace.extract_faces(
-                img_path=image,
-                detector_backend="retinaface",
-                enforce_detection=True,
-                align=True,
-                color_face="rgb",
-            )
-
-            results = []
-
-            for item in detected[:MAX_FACES_PER_FRAME]:
-                face = item.get("face")
-                region = item.get("facial_area") or {}
-
-                if face is None:
-                    continue
-
-                face_array = np.asarray(face)
-
-                if face_array.ndim != 3 or face_array.shape[2] != 3:
-                    continue
-
-                # DeepFace returns normalized RGB face crops.
-                if np.issubdtype(face_array.dtype, np.floating):
-                    face_array = np.clip(
-                        face_array * 255.0, 0, 255
-                    ).astype(np.uint8)
-                else:
-                    face_array = np.clip(
-                        face_array, 0, 255
-                    ).astype(np.uint8)
-
-                face_bgr = cv2.cvtColor(
-                    face_array, cv2.COLOR_RGB2BGR
-                )
-
-                if face_bgr.shape[0] < 32 or face_bgr.shape[1] < 32:
-                    continue
-
-                results.append({
-                    "crop": face_bgr,
-                    "region": {
-                        "x": int(region.get("x", 0)),
-                        "y": int(region.get("y", 0)),
-                        "w": int(region.get("w", 0)),
-                        "h": int(region.get("h", 0)),
-                    }
-                })
-
-            return results
-
-        except Exception as error:
-            logger.debug("Face detection skipped: %s", error)
-            return []
-
-    # 5. Reference image must contain exactly one face
-    reference_faces = extract_face_crops(reference)
-
-    if len(reference_faces) != 1:
-        raise HTTPException(
-            status_code=422,
-            detail="Reference image must contain exactly one detectable face."
-        )
-
-    reference_vectors = embeddings_for(
-        reference_faces[0]["crop"], model_names
-    )
-
-    # 6. Get existing model thresholds
-    thresholds = {
-        "Facenet512": settings["facenet512_threshold"],
-        "ArcFace": settings["arcface_threshold"],
-    }
-
-    # 7. Prepare temporary video file
-    video_bytes = await video_file.read(MAX_VIDEO_BYTES + 1)
-
-    if not video_bytes:
-        raise HTTPException(
-            status_code=400,
-            detail="Uploaded video is empty."
-        )
-
-    if len(video_bytes) > MAX_VIDEO_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail="Video size must not exceed 100 MB."
-        )
-
-    suffix = (
-        ".mov"
-        if video_file.content_type == "video/quicktime"
-        else ".mp4"
-    )
-
-    temp_path = None
-    capture = None
-
-    matches: list[dict[str, Any]] = []
-    sampled_frames = 0
-    processed_faces = 0
-
-    try:
-        with tempfile.NamedTemporaryFile(
-            suffix=suffix, delete=False
-        ) as temp_video:
-            temp_path = temp_video.name
-            temp_video.write(video_bytes)
-
-        capture = cv2.VideoCapture(temp_path)
-
-        if not capture.isOpened():
-            raise HTTPException(
-                status_code=400,
-                detail="Could not open the uploaded video."
-            )
-
-        fps = capture.get(cv2.CAP_PROP_FPS)
-        total_frames = capture.get(cv2.CAP_PROP_FRAME_COUNT)
-
-        if (
-            not math.isfinite(fps)
-            or not math.isfinite(total_frames)
-            or fps <= 0
-            or total_frames <= 0
-        ):
-            raise HTTPException(
-                status_code=422,
-                detail="Invalid or unsupported video metadata."
-            )
-
-        duration = total_frames / fps
-
-        if duration > MAX_VIDEO_DURATION:
-            raise HTTPException(
-                status_code=413,
-                detail="Video duration must not exceed 120 seconds."
-            )
-
-        # 8. Extract frames at one-second intervals
-        timestamp = 0.0
-
-        while timestamp < duration:
-
-            capture.set(
-                cv2.CAP_PROP_POS_MSEC,
-                timestamp * 1000
-            )
-
-            success, frame = capture.read()
-
-            if not success or frame is None:
-                timestamp += SAMPLE_INTERVAL
-                continue
-
-            height, width = frame.shape[:2]
-
-            if (
-                width < 64
-                or height < 64
-                or width > 4096
-                or height > 4096
-            ):
-                timestamp += SAMPLE_INTERVAL
-                continue
-
-            sampled_frames += 1
-
-            # 9. Detect all faces in the current frame
-            frame_faces = extract_face_crops(frame)
-
-            for face_index, face_data in enumerate(frame_faces):
-
-                processed_faces += 1
-
-                try:
-                    video_vectors = embeddings_for(
-                        face_data["crop"], model_names
-                    )
-
-                    # 10. Compare each active model
-                    distances: dict[str, float] = {}
-
-                    for model_name in model_names:
-                        reference_vector = reference_vectors[model_name]
-                        video_vector = video_vectors[model_name]
-
-                        if (
-                            reference_vector.shape != video_vector.shape
-                            or not np.isfinite(video_vector).all()
-                        ):
-                            continue
-
-                        distances[model_name] = float(
-                            np.linalg.norm(
-                                reference_vector - video_vector
-                            )
-                        )
-
-                    if len(distances) != len(model_names):
-                        continue
-
-                    # All active models must pass their thresholds
-                    passed = all(
-                        distances[name] <= thresholds[name]
-                        for name in model_names
-                    )
-
-                    if passed:
-    # Convert the detected face crop into a Base64 image
-                        face_image = None
-
-                        encode_success, encoded_image = cv2.imencode(
-                            ".jpg",
-                            face_data["crop"],
-                            [int(cv2.IMWRITE_JPEG_QUALITY), 80]
-                         )
-
-                        if encode_success:
-                            face_base64 = base64.b64encode(
-                            encoded_image.tobytes()
-                        ).decode("utf-8")
-
-                            face_image = f"data:image/jpeg;base64,{face_base64}"
-
-                        matches.append({
-                            "timestamp": round(timestamp, 2),
-                            "face_index": face_index,
-                            "bounding_box": face_data["region"],
-
-                            "distance": round(
-                                min(distances.values()), 5
-                            ),
-
-                         "distances": {
-                            name: round(value, 5)
-                            for name, value in distances.items()
-                        },
-
-                        "face_image": face_image,
-                        "status": "potential_match",
-                })
-
-                except HTTPException:
-                    continue
-                except Exception:
-                    logger.exception(
-                        "Video face matching failed at %.2f seconds",
-                        timestamp
-                    )
-                    continue
-
-            timestamp += SAMPLE_INTERVAL
-
-        return {
-    "success": True,
-    "found": len(matches) > 0,
-
-    "message": (
-        "Potential matches found in the video."
-        if matches
-        else "No matching faces found in the sampled frames."
-    ),
-
-    "model": model_names,
-    "thresholds": thresholds,
-
-    "video_duration": round(duration, 2),
-
-    "sample_interval_seconds": SAMPLE_INTERVAL,
-
-    "sampled_frames": sampled_frames,
-    "processed_faces": processed_faces,
-
-    "match_count": len(matches),
-    "matches": matches,
-
-    "search_note": (
-        "Only sampled frames were checked. "
-        "No match does not prove the person is absent "
-        "from the entire video."
-    ),
-}
-
-    except HTTPException:
-        raise
-
-    except Exception as error:
-        logger.exception("Video face search failed")
-
-        raise HTTPException(
-            status_code=500,
-            detail="Video face search failed. Check the backend logs."
-        ) from error
-
-    finally:
-        if capture is not None:
-            capture.release()
-
-        if temp_path and os.path.exists(temp_path):
-            try:
-                os.remove(temp_path)
-            except OSError:
-                logger.warning("Could not remove temporary video file.")
 
 @app.post("/benchmark/recognition")
 def benchmark_recognition_models(
@@ -1913,4 +1754,3 @@ def benchmark_identity_models(
         "accuracy_definition": "Same/different identity predictions evaluated against the admin-provided pair labels using the current workspace distance thresholds.",
         "results": model_results,
     }
-
