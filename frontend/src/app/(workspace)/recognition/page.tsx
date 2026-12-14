@@ -107,6 +107,8 @@ export default function FaceRecognization() {
   const [cameraCaptureBusy, setCameraCaptureBusy] = useState(false);
   const [capturedFrameCount, setCapturedFrameCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [analysisSeconds, setAnalysisSeconds] = useState(0);
+  const [analysisProgress, setAnalysisProgress] = useState(0);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState("");
   const [facePreviews, setFacePreviews] = useState<Record<number, string>>({});
@@ -119,6 +121,18 @@ export default function FaceRecognization() {
   const [historyError, setHistoryError] = useState("");
   const [deletingHistoryId, setDeletingHistoryId] = useState<string | null>(null);
   const [historyDeleteTarget, setHistoryDeleteTarget] = useState<HistoryRow | null>(null);
+
+  useEffect(() => {
+    if (!loading) return;
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      setAnalysisSeconds(elapsed);
+      // Estimated UI progress only: keep below 100% until the API finishes.
+      setAnalysisProgress((current) => Math.min(90, Math.max(current, 10 + elapsed * 4)));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [loading]);
 
   useEffect(() => {
     if (!selectedImage) {
@@ -242,6 +256,8 @@ export default function FaceRecognization() {
 
   async function runAnalysis(image: Blob, filename: string, livenessFrames: Blob[] = []) {
     if (loading) return;
+    setAnalysisSeconds(0);
+    setAnalysisProgress(10);
     setLoading(true);
     setError("");
     setSuccess("");
@@ -277,7 +293,10 @@ export default function FaceRecognization() {
       setFacePreviews(await cropFacePreviews(image, nextResult.faces));
       setSuccess(`Analysis complete. ${nextResult.faces.length} face${nextResult.faces.length === 1 ? "" : "s"} found.`);
       void saveHistory(nextResult);
+      setAnalysisProgress(100);
+      await new Promise((resolve) => window.setTimeout(resolve, 350));
     } catch (cause) {
+      setAnalysisProgress(0);
       setError(cause instanceof Error ? cause.message : "Analysis failed.");
     } finally {
       setLoading(false);
@@ -401,6 +420,19 @@ export default function FaceRecognization() {
               <div className="flex flex-wrap gap-2">
                 {!cameraReady ? <button type="button" onClick={() => void startCamera()} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition hover:bg-blue-800"><Camera size={15} />Start camera</button> : <><button type="button" onClick={() => void analyzeCamera()} disabled={loading || cameraCaptureBusy} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white transition hover:bg-blue-800 disabled:opacity-50">{loading || cameraCaptureBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Activity size={15} />}{cameraCaptureBusy ? "Collecting frames…" : loading ? "Checking…" : "Analyze and check liveness"}</button><button type="button" onClick={stopCamera} disabled={loading || cameraCaptureBusy} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"><CameraOff size={14} />Stop</button></>}
               </div>
+              {loading && <div role="status" aria-live="polite" className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 dark:border-emerald-800 dark:bg-emerald-950/40">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-emerald-950 dark:text-emerald-100">{analysisProgress >= 100 ? "Analysis complete" : "Analyzing faces…"}</p>
+                  <div className="flex items-center gap-3">
+                    <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-emerald-800 dark:text-emerald-200">{analysisProgress}%</span>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">{String(Math.floor(analysisSeconds / 60)).padStart(2, "0")}:{String(analysisSeconds % 60).padStart(2, "0")}</span>
+                  </div>
+                </div>
+                <div role="progressbar" aria-label="Estimated face analysis progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={analysisProgress} className="h-2 overflow-hidden rounded-full bg-emerald-100 dark:bg-slate-800">
+                  <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-300 ease-out dark:bg-emerald-400" style={{ width: `${analysisProgress}%` }} />
+                </div>
+                <p className="text-[11px] leading-4 text-emerald-900/80 dark:text-emerald-100/80">Progress is an estimate while the server processes the image. It reaches 100% when analysis finishes.</p>
+              </div>}
               <div className="border-t border-slate-100 pt-4 dark:border-slate-700">
                 <label className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100"><ImagePlus size={17} className="text-blue-600 dark:text-blue-400" />Upload an image</label>
                 <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" disabled={loading || cameraCaptureBusy} className="mt-3 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-blue-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-200 dark:file:bg-blue-950 dark:file:text-blue-200" onChange={(event) => handleImageChange(event.target.files?.[0] ?? null)} />
