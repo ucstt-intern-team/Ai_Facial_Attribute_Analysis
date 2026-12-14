@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bell, CheckCircle2, ChevronUp, Fingerprint, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SettingsIcon, UserRound } from "lucide-react";
+import { ArrowRight, Bell, CheckCircle2, ChevronUp, Fingerprint, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SearchIcon, SettingsIcon, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSidebar, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import type { LucideIcon } from "lucide-react";
@@ -35,6 +35,7 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "users", label: "Identity registry", icon: Fingerprint },
   { id: "search", label: "Recognition", icon: PresentationIcon},
+  { id: "video-search", label: "Video Search", icon: SearchIcon},
   { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "setting", label: "Setting", icon: SettingsIcon },
@@ -45,6 +46,7 @@ const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "search", label: "Recognition", icon: PresentationIcon },
   { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "video-search", label: "Video Search", icon: SearchIcon},
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "about", label: "About us", icon: Info },
 ];
@@ -105,7 +107,9 @@ function DashboardLayout({ activeTab, booting = false, role, displayName, email,
           ? "Face enrollment"
           : activeTab === "search"
             ? "Recognition"
-            : activeTab === "about"
+             : activeTab === "video-search"
+              ? "Video Search"
+              :activeTab === "about"
               ? "About us"
               : "Settings";
   const PageIcon = navItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
