@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from retinaface import RetinaFace
 import base64
 import json
 import logging
@@ -440,6 +441,7 @@ def consume_face_challenge(challenge_id: str, normalized_email: str) -> None:
         raise HTTPException(status_code=400, detail="Face check expired or invalid. Start a new camera check.")
 
 
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     settings = get_face_settings()
@@ -649,6 +651,46 @@ def face_region_from_landmarks(
     angle = math.degrees(math.atan2(eye_dy, eye_dx))
     return x0, y0, x1, y1, angle
 
+def detect_all_group_faces(
+    image: np.ndarray,
+    threshold: float = 0.5,
+) -> list[dict[str, Any]]:
+
+    detections = RetinaFace.detect_faces(
+        img_path=image,
+        threshold=threshold,
+    )
+
+    if not isinstance(detections, dict):
+        return []
+
+    height, width = image.shape[:2]
+    results = []
+
+    for face_id, detection in detections.items():
+
+        x0, y0, x1, y1 = detection["facial_area"]
+
+        x0 = max(0, int(x0))
+        y0 = max(0, int(y0))
+        x1 = min(width, int(x1))
+        y1 = min(height, int(y1))
+
+        if x1 <= x0 or y1 <= y0:
+            continue
+
+        results.append({
+            "face_id": face_id,
+            "bounding_box": {
+                "x": x0,
+                "y": y0,
+                "width": x1 - x0,
+                "height": y1 - y0,
+            },
+            "confidence": float(detection["score"]),
+        })
+
+    return results
 
 @app.post("/face/match-group")
 def match_face_in_group_photo(
@@ -676,16 +718,22 @@ def match_face_in_group_photo(
     )
     target_vectors = embeddings_for(aligned_face_crop(target_image, target_box, target_angle), model_names)
 
-    with mp.solutions.face_mesh.FaceMesh(
-        static_image_mode=True,
-        max_num_faces=20,
-        refine_landmarks=True,
-        min_detection_confidence=settings["landmark_detection_confidence"],
-    ) as detector:
-        group_result = detector.process(cv2.cvtColor(group_image, cv2.COLOR_BGR2RGB))
-    group_faces = group_result.multi_face_landmarks or []
+    # Detect all faces using RetinaFace
+    group_faces = detect_all_group_faces(
+        group_image,
+        threshold=0.5,
+)
+
     if not group_faces:
-        raise HTTPException(status_code=422, detail="No faces were found in the group photo.")
+        raise HTTPException(
+            status_code=422,
+            detail="No faces were found in the group photo."
+    )
+
+    logger.info(
+        "Total detected faces: %s",
+        len(group_faces)
+)
 
     thresholds = {
         "Facenet512": settings["facenet512_threshold"],
@@ -694,9 +742,15 @@ def match_face_in_group_photo(
     height, width = group_image.shape[:2]
     ranked_faces: list[dict[str, Any]] = []
     skipped_face_count = 0
-    for face_index, landmarks in enumerate(group_faces, start=1):
-        x0, y0, x1, y1, angle = face_region_from_landmarks(group_image, landmarks)
-        if x1 - x0 < 48 or y1 - y0 < 48:
+    for face_index, face in enumerate(group_faces, start=1):
+        box = face["bounding_box"]
+        x0 = box["x"]
+        y0 = box["y"]
+        x1 = x0 + box["width"]
+        y1 = y0 + box["height"]
+        angle = 0.0
+         # Skip extremely small face regions
+        if x1 - x0 < 20 or y1 - y0 < 20:
             skipped_face_count += 1
             continue
         try:
