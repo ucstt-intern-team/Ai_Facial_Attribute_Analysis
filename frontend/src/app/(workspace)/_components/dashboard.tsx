@@ -508,44 +508,50 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
   // =========================================
   // 6. REALTIME WORKSPACE NOTIFICATIONS
   // =========================================
+// =========================================
+// 6. REALTIME WORKSPACE NOTIFICATIONS
+// =========================================
 
-  useEffect(() => {
-    if (!session || role !== "admin") return;
+useEffect(() => {
+  if (!session || role !== "admin") return;
 
-    const supabase = supabaseRef.current;
-    if (!supabase) return;
+  const supabase = supabaseRef.current;
+  if (!supabase) return;
 
-    const channel = supabase
-      .channel(`workspace-notifications-${session.user.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "workspace_notifications",
-        },
-        () => {
-          void loadData(session.user.id);
-        },
-      )
-      .subscribe();
+  const channel = supabase
+    .channel(`workspace-notifications-${session.user.id}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "workspace_notifications",
+      },
+      (payload) => {
+        // DELETE: Update the local notification list directly.
+        // Do not reload the entire dashboard.
+        if (payload.eventType === "DELETE") {
+          const deletedId = (payload.old as { id?: string }).id;
 
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [session, role, loadData]);
+          if (deletedId) {
+            setNotifications((current) =>
+              current.filter((item) => item.id !== deletedId),
+            );
+          }
 
-  useEffect(() => {
-    if (!toast) return;
+          return;
+        }
 
-    const timeout = window.setTimeout(
-      () => setToast(null),
-      4200,
-    );
+        // INSERT / UPDATE: Reload to get the latest workspace data.
+        void loadData(session.user.id);
+      },
+    )
+    .subscribe();
 
-    return () => window.clearTimeout(timeout);
-  }, [toast]);
-
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}, [session, role, loadData]);
   // =========================================
   // 7. CREATE USER
   // =========================================
@@ -1299,13 +1305,14 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
           )}
 
           {loadingData &&
-          (activeTab === "overview" ||
-            activeTab === "notifications" ||
-            activeTab === "users") ? (
-            <WorkspaceLoadingSkeleton activeTab={activeTab} />
-          ) : (
-            children
-          )}
+(activeTab === "overview" ||
+  activeTab === "users" ||
+  (activeTab === "notifications" &&
+    notifications.length === 0)) ? (
+  <WorkspaceLoadingSkeleton activeTab={activeTab} />
+) : (
+  children
+)}
         </main>
 
         {dialog?.kind === "create-user" && role === "admin" && (

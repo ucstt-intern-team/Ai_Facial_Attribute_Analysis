@@ -1,7 +1,7 @@
+
 "use client";
 
 import { useMemo, useState } from "react";
-
 import {
   addDays,
   format,
@@ -22,7 +22,10 @@ import {
   Trash2,
 } from "lucide-react";
 
-import type { NotificationCategory, NotificationRow } from "@/types";
+import type {
+  NotificationCategory,
+  NotificationRow,
+} from "@/types";
 
 import {
   ConfirmDeleteDialog,
@@ -31,7 +34,6 @@ import {
 } from "@/components/ui";
 
 import { Skeleton } from "@/components/ui/skeleton";
-
 import { useWorkspacePage } from "../_components/workspace-page-context";
 
 type Filter = "all" | NotificationCategory;
@@ -48,7 +50,8 @@ export default function NotificationsPage() {
 
   const [filter, setFilter] = useState<Filter>("all");
 
-  const [preview, setPreview] = useState<NotificationRow | null>(null);
+  const [preview, setPreview] =
+    useState<NotificationRow | null>(null);
 
   const [deleteTarget, setDeleteTarget] =
     useState<NotificationRow | null>(null);
@@ -56,10 +59,16 @@ export default function NotificationsPage() {
   const [deletingNotificationId, setDeletingNotificationId] =
     useState<string | null>(null);
 
-  // Use the actual role loaded from Supabase.
+  // Bulk delete states
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] =
+    useState(false);
+
+  // Check the actual role loaded from Supabase.
   const isAdmin = role === "admin";
 
-  // Admins can see both security and workspace notifications.
+  // Admins can see both categories.
   // Normal users can only see their own security notifications.
   const scopedNotifications = useMemo(() => {
     if (isAdmin) {
@@ -71,13 +80,10 @@ export default function NotificationsPage() {
     );
   }, [isAdmin, notifications]);
 
-  const unreadCount = scopedNotifications.filter(
-    (notification) => !notification.read_at
-  ).length;
-
   // Normal users are restricted to security notifications.
   const activeFilter: Filter = isAdmin ? filter : "security";
 
+  // Get notifications for the currently selected tab.
   const visibleNotifications = useMemo(() => {
     return scopedNotifications.filter((notification) => {
       return (
@@ -87,9 +93,29 @@ export default function NotificationsPage() {
     });
   }, [activeFilter, scopedNotifications]);
 
+  // Only count selected notifications that are visible in this tab.
+  const selectedVisibleNotifications = useMemo(() => {
+    return visibleNotifications.filter((notification) =>
+      selectedIds.includes(notification.id)
+    );
+  }, [visibleNotifications, selectedIds]);
+
+  const allVisibleSelected =
+    visibleNotifications.length > 0 &&
+    selectedVisibleNotifications.length ===
+      visibleNotifications.length;
+
+  const unreadCount = scopedNotifications.filter(
+    (notification) => !notification.read_at
+  ).length;
+
   const filters: Filter[] = isAdmin
     ? ["all", "security", "workspace"]
     : ["security"];
+
+  // --------------------------------------------------
+  // Preview notification
+  // --------------------------------------------------
 
   function previewNotification(notification: NotificationRow) {
     if (!notification.read_at) {
@@ -106,24 +132,180 @@ export default function NotificationsPage() {
     setPreview(notification);
   }
 
+  // --------------------------------------------------
+  // Delete one notification
+  // --------------------------------------------------
+
   async function confirmDeleteNotification() {
     if (!deleteTarget) return;
 
-    setDeletingNotificationId(deleteTarget.id);
+    const notificationId = deleteTarget.id;
+
+    setDeletingNotificationId(notificationId);
 
     try {
-      const deleted = await onDelete(deleteTarget.id);
+      const deleted = await onDelete(notificationId);
 
       if (deleted) {
-        if (preview?.id === deleteTarget.id) {
-          setPreview(null);
-        }
+        setPreview((current) =>
+          current?.id === notificationId ? null : current
+        );
 
         setDeleteTarget(null);
+
+        // Remove the deleted notification from selection.
+        setSelectedIds((current) =>
+          current.filter((id) => id !== notificationId)
+        );
       }
+    } catch (error) {
+      console.error("Failed to delete notification:", error);
     } finally {
       setDeletingNotificationId(null);
     }
+  }
+
+  // --------------------------------------------------
+  // Select or deselect all visible notifications
+  // --------------------------------------------------
+
+  function toggleSelectAll() {
+    if (allVisibleSelected) {
+      // Deselect only notifications in the current tab.
+      setSelectedIds((current) =>
+        current.filter(
+          (id) =>
+            !visibleNotifications.some(
+              (notification) => notification.id === id
+            )
+        )
+      );
+    } else {
+      // Select all notifications in the current tab.
+      setSelectedIds((current) =>
+        Array.from(
+          new Set([
+            ...current,
+            ...visibleNotifications.map(
+              (notification) => notification.id
+            ),
+          ])
+        )
+      );
+    }
+  }
+
+  // --------------------------------------------------
+  // Select or deselect one notification
+  // --------------------------------------------------
+
+  function toggleNotificationSelection(id: string) {
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id]
+    );
+  }
+
+  // --------------------------------------------------
+  // Open bulk delete confirmation
+  // --------------------------------------------------
+
+  function openBulkDeleteConfirmation() {
+    if (
+      selectedVisibleNotifications.length === 0 ||
+      bulkDeleting
+    ) {
+      return;
+    }
+
+    setShowBulkDeleteConfirm(true);
+  }
+
+  // --------------------------------------------------
+  // Delete selected notifications
+  // --------------------------------------------------
+
+  async function deleteSelectedNotifications() {
+    const targets = visibleNotifications.filter((notification) =>
+      selectedIds.includes(notification.id)
+    );
+
+    if (targets.length === 0 || bulkDeleting) return;
+
+    setBulkDeleting(true);
+
+    const failedIds: string[] = [];
+
+    try {
+      // Delete selected notifications one by one.
+      for (const notification of targets) {
+        try {
+          const deleted = await onDelete(notification.id);
+
+          if (!deleted) {
+            failedIds.push(notification.id);
+          }
+        } catch (error) {
+          console.error(
+            `Failed to delete notification ${notification.id}:`,
+            error
+          );
+
+          failedIds.push(notification.id);
+        }
+      }
+
+      // Keep only notifications that failed to delete.
+      setSelectedIds(failedIds);
+
+      // Close preview if its notification was deleted.
+      setPreview((current) => {
+        if (
+          current &&
+          targets.some(
+            (notification) =>
+              notification.id === current.id &&
+              !failedIds.includes(notification.id)
+          )
+        ) {
+          return null;
+        }
+
+        return current;
+      });
+
+      // Close single-delete dialog if its target was deleted.
+      setDeleteTarget((current) => {
+        if (
+          current &&
+          targets.some(
+            (notification) =>
+              notification.id === current.id &&
+              !failedIds.includes(notification.id)
+          )
+        ) {
+          return null;
+        }
+
+        return current;
+      });
+
+      setShowBulkDeleteConfirm(false);
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
+  // --------------------------------------------------
+  // Change notification tab
+  // --------------------------------------------------
+
+  function handleFilterChange(value: Filter) {
+    setFilter(value);
+
+    // Clear previous tab selections.
+    setSelectedIds([]);
   }
 
   return (
@@ -183,6 +365,54 @@ export default function NotificationsPage() {
         </div>
       </div>
 
+      {/* Bulk Selection Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 sm:px-8 dark:border-slate-700">
+
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+          <input
+            type="checkbox"
+            checked={allVisibleSelected}
+            onChange={toggleSelectAll}
+            disabled={
+              visibleNotifications.length === 0 || bulkDeleting
+            }
+            className="size-4 rounded border-slate-300 accent-blue-600"
+          />
+          Select all
+        </label>
+
+        <div className="flex items-center gap-2">
+
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {selectedVisibleNotifications.length} selected
+          </span>
+
+          <button
+            type="button"
+            onClick={openBulkDeleteConfirmation}
+            disabled={
+              selectedVisibleNotifications.length === 0 ||
+              bulkDeleting
+            }
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {bulkDeleting ? (
+              <LoaderCircle
+                size={15}
+                className="animate-spin"
+              />
+            ) : (
+              <Trash2 size={15} />
+            )}
+
+            {bulkDeleting
+              ? "Deleting..."
+              : `Delete selected (${selectedVisibleNotifications.length})`}
+          </button>
+
+        </div>
+      </div>
+
       {/* Filters */}
       <div
         role="tablist"
@@ -198,7 +428,7 @@ export default function NotificationsPage() {
               type="button"
               role="tab"
               aria-selected={selected}
-              onClick={() => setFilter(value)}
+              onClick={() => handleFilterChange(value)}
               className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize transition ${
                 selected
                   ? "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
@@ -247,6 +477,18 @@ export default function NotificationsPage() {
                     : "bg-blue-50/40 dark:bg-blue-950/30"
                 }`}
               >
+
+                {/* Select individual notification */}
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(notification.id)}
+                  onChange={() =>
+                    toggleNotificationSelection(notification.id)
+                  }
+                  disabled={bulkDeleting}
+                  aria-label={`Select ${notification.title}`}
+                  className="mt-3 size-4 shrink-0 cursor-pointer rounded border-slate-300 accent-blue-600 disabled:cursor-not-allowed"
+                />
 
                 <span
                   className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${
@@ -301,7 +543,9 @@ export default function NotificationsPage() {
                     {!notification.read_at && (
                       <button
                         type="button"
-                        onClick={() => void onMarkRead(notification.id)}
+                        onClick={() =>
+                          void onMarkRead(notification.id)
+                        }
                         className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                       >
                         <Check size={12} />
@@ -310,14 +554,15 @@ export default function NotificationsPage() {
                     )}
 
                   </div>
-
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
 
                   <button
                     type="button"
-                    onClick={() => previewNotification(notification)}
+                    onClick={() =>
+                      previewNotification(notification)
+                    }
                     title="Preview notification"
                     aria-label={`Preview ${notification.title}`}
                     className="rounded-lg p-2 text-slate-500 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-blue-950 dark:hover:text-blue-200"
@@ -330,18 +575,23 @@ export default function NotificationsPage() {
                     onClick={() => setDeleteTarget(notification)}
                     title="Delete notification"
                     aria-label={`Delete notification: ${notification.title}`}
-                    disabled={deletingNotificationId === notification.id}
+                    disabled={
+                      deletingNotificationId === notification.id ||
+                      bulkDeleting
+                    }
                     className="rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-rose-950 dark:hover:text-rose-300"
                   >
                     {deletingNotificationId === notification.id ? (
-                      <LoaderCircle size={15} className="animate-spin" />
+                      <LoaderCircle
+                        size={15}
+                        className="animate-spin"
+                      />
                     ) : (
                       <Trash2 size={15} />
                     )}
                   </button>
 
                 </div>
-
               </li>
             );
           })}
@@ -383,14 +633,14 @@ export default function NotificationsPage() {
         />
       )}
 
-      {/* Delete Confirmation */}
+      {/* Single Delete Confirmation */}
       {deleteTarget && (
         <ConfirmDeleteDialog
           title="Delete notification?"
           message={
             <>
-              “{deleteTarget.title}” will be permanently removed from your
-              notification history.
+              “{deleteTarget.title}” will be permanently removed from
+              your notification history.
             </>
           }
           busy={deletingNotificationId === deleteTarget.id}
@@ -399,9 +649,37 @@ export default function NotificationsPage() {
         />
       )}
 
+      {/* Bulk Delete Confirmation */}
+      {showBulkDeleteConfirm && (
+        <ConfirmDeleteDialog
+          title="Delete selected notifications?"
+          message={
+            <>
+              You are about to permanently delete{" "}
+              <strong>
+                {selectedVisibleNotifications.length} selected
+                notification(s)
+              </strong>
+              {" "}from this tab. This action cannot be undone.
+            </>
+          }
+          busy={bulkDeleting}
+          onClose={() => {
+            if (!bulkDeleting) {
+              setShowBulkDeleteConfirm(false);
+            }
+          }}
+          onConfirm={() => void deleteSelectedNotifications()}
+        />
+      )}
+
     </section>
   );
 }
+
+// --------------------------------------------------
+// Notification Preview Modal
+// --------------------------------------------------
 
 function NotificationPreview({
   notification,
@@ -411,7 +689,9 @@ function NotificationPreview({
   onClose: () => void;
 }) {
   const Icon =
-    notification.category === "security" ? ShieldAlert : Building2;
+    notification.category === "security"
+      ? ShieldAlert
+      : Building2;
 
   const expiryDate = parseISO(notification.created_at);
 
@@ -459,7 +739,9 @@ function NotificationPreview({
 
           <span
             className={`mt-1 size-2 shrink-0 rounded-full ${
-              notification.read_at ? "bg-slate-300" : "bg-blue-600"
+              notification.read_at
+                ? "bg-slate-300"
+                : "bg-blue-600"
             }`}
             aria-label={notification.read_at ? "Read" : "Unread"}
           />
@@ -524,6 +806,10 @@ function NotificationPreview({
     </ModalFrame>
   );
 }
+
+// --------------------------------------------------
+// Date formatting helpers
+// --------------------------------------------------
 
 function formatRelativeTime(value: string) {
   const date = parseISO(value);
