@@ -27,8 +27,16 @@ export default function IdentityRegistryPage() {
 
   const [search, setSearch] = useState("");
   const visibleUsers = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return users.filter((user) => !term || `${user.name} ${user.email}`.toLowerCase().includes(term));
+    const normalize = (value: string) =>
+      value
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/\s+/g, "");
+    const term = normalize(search);
+
+    return users.filter(
+      (user) => !term || normalize(`${user.name}${user.email}`).includes(term),
+    );
   }, [users, search]);
 
   if (role !== "admin") {
@@ -42,7 +50,7 @@ export default function IdentityRegistryPage() {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm shadow-slate-200/20 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/20">
-      <div className="flex flex-col gap-4 border-b border-slate-100 bg-white px-5 py-4 dark:border-slate-700 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="flex flex-wrap items-center gap-3"><p className="text-xs font-medium text-slate-500 dark:text-slate-300">{users.length} {users.length === 1 ? "identity" : "identities"} in your directory</p><PrimaryButton onClick={onCreate}><Plus size={15} /> Add identity</PrimaryButton></div><SearchBox value={search} onChange={setSearch} placeholder="Search name or email" /></div>
+      <div className="flex flex-col gap-4 border-b border-slate-100 bg-white px-5 py-4 dark:border-slate-700 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="flex flex-wrap items-center gap-3"><p className="text-xs font-medium text-slate-500 dark:text-slate-300">{users.length} {users.length === 1 ? "identity" : "identities"} in your directory</p><PrimaryButton onClick={onCreate}><Plus size={15} /> Add user</PrimaryButton></div><SearchBox value={search} onChange={setSearch} placeholder="Search name or email" /></div>
       {visibleUsers.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead className="bg-slate-100 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-600 dark:bg-slate-800 dark:text-slate-200"><tr><th className="px-6 py-3.5">Identity</th><th className="px-4 py-3.5">Email address</th><th className="px-4 py-3.5">Role</th><th className="px-4 py-3.5">Added</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-700">{visibleUsers.map((user) => <UserRow key={user.id} user={user} onUpdate={() => onUpdate(user)} onDelete={() => onDelete(user)} onSetRole={(role) => onSetRole(user, role)} />)}</tbody></table></div> : <EmptyState title={users.length ? "No matching identities" : "Your directory is empty"} detail={users.length ? "Try a different name or email." : "Use Add identity above to include someone in this workspace."} />}
       <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-300 sm:px-6"><span>Showing {visibleUsers.length} of {users.length} identities</span>{loading && <span role="status" aria-label="Refreshing identity registry"><span className="sr-only">Refreshing identity registry</span><Skeleton className="h-3 w-16" /></span>}</div>
     </section>

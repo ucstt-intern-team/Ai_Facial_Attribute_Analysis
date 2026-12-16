@@ -49,7 +49,7 @@ export function SearchBox({ value, onChange, placeholder = "Search..." }: { valu
   return (
     <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-blue-300 focus-within:ring-4 focus-within:ring-blue-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-400 dark:focus-within:border-blue-500 dark:focus-within:ring-blue-950 sm:w-[250px]">
       <Search size={16} />
-      <input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500" />
+      <input type="search" autoComplete="off" aria-label={placeholder} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500" />
     </label>
   );
 }

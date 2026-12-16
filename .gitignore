@@ -9,6 +9,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Local CEO review notes (keep the guide out of Git)
+/docs/CEO_REVIEW_GUIDE_EN_MY.md
+
 .venv/
 __pycache__/
 *.py[cod]

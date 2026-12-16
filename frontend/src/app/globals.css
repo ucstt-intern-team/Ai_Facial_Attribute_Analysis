@@ -198,3 +198,15 @@ body {
 .dark .border-slate-200,
 .dark .border-slate-300 { border-color: var(--border-color); }
 .dark .border-blue-100 { border-color: #24436f; }
+
+/* Raise the smallest text sizes consistently across every page for readability. */
+@layer utilities {
+  .text-xs { font-size: 0.875rem; }
+  .text-sm { font-size: 1rem; }
+  .text-base { font-size: 1.0625rem; }
+
+  [class~="text-[8px]"] { font-size: 0.625rem; }
+  [class~="text-[9px]"] { font-size: 0.6875rem; }
+  [class~="text-[10px]"] { font-size: 0.75rem; }
+  [class~="text-[11px]"] { font-size: 0.8125rem; }
+}
