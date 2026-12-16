@@ -28,6 +28,7 @@ import {
 import { getErrorMessage } from "@/lib/utils";
 import { startLoginExpiry } from "@/lib/login-type";
 import { EMAIL_HTML_PATTERN, EMAIL_PATTERN, getPasswordError, PASSWORD_HTML_PATTERN } from "@/lib/auth-validation";
+import { AppMark } from "@/components/ui";
 
 export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
   const router = useRouter();
@@ -140,7 +141,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
               category: "security",
               event_type: "sign_in",
               title: "New sign-in",
-              message: "Your DeepFaces account was signed in with email and password.",
+            message: "Your FaceBridge account was signed in with email and password.",
               href: "/setting",
             });
             if (notificationError) console.error("Could not save sign-in alert:", notificationError.message);
@@ -211,7 +212,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
       <main className="min-h-screen bg-[#f4f7fb] px-4 py-8 sm:px-7 sm:py-10">
         <div className="mx-auto max-w-[1180px]">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm sm:px-7">
-            <div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-xl bg-[#10243a] text-cyan-300"><ScanFace size={23} /></span><div><p className="text-sm font-bold text-slate-900">DeepFaces</p><p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Account setup · Face enrollment</p></div></div>
+            <div className="flex items-center gap-3"><AppMark /><div><p className="text-sm font-bold text-slate-900">FaceBridge</p><p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Account setup · Face enrollment</p></div></div>
             <span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-semibold text-blue-800">Step 2 of 2</span>
           </div>
           <FaceEnrollment enrolledAt={null} onEnrolled={() => router.replace("/home")} />
@@ -251,13 +252,11 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
         {/* BRAND */}
         <div className="absolute left-8 top-8 z-20 flex items-center gap-3 sm:left-12 sm:top-10">
 
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-300/30 bg-cyan-400/10 shadow-[0_0_30px_rgba(34,211,238,0.15)] backdrop-blur-xl">
-            <ScanFace size={25} className="text-cyan-300" />
-          </div>
+          <AppMark />
 
           <div>
             <h1 className="text-xl font-bold tracking-tight">
-              DeepFaces<span className="text-cyan-400">.</span>
+              FaceBridge<span className="text-cyan-400">.</span>
             </h1>
 
             <p className="mt-0.5 text-[9px] tracking-[0.28em] text-slate-400">
@@ -644,7 +643,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
           </div>
 
           <p className="mt-5 text-center text-[10px] tracking-wide text-slate-600">
-            © 2026 DEEPFACES. ALL RIGHTS RESERVED.
+            © 2026 FACEBRIDGE. ALL RIGHTS RESERVED.
           </p>
 
         </div>

@@ -141,7 +141,7 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
             category: "security",
             event_type: "face_sign_in",
             title: "Face sign-in completed",
-            message: "Your DeepFaces account was signed in with face verification.",
+            message: "Your FaceBridge account was signed in with face verification.",
             href: "/setting",
           });
           if (notificationError) console.error("Could not save face sign-in alert:", notificationError.message);

@@ -9,6 +9,7 @@ import { getErrorMessage } from "@/lib/utils";
 
 export default function ResetPasswordScreen() {
   const [ready, setReady] = useState(false);
+  const [isInvitation, setIsInvitation] = useState(false);
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -37,8 +38,12 @@ export default function ResetPasswordScreen() {
     }
 
     const url = new URL(window.location.href);
+    const inviteFlow = url.searchParams.get("flow") === "invite";
+    setIsInvitation(inviteFlow);
     if (url.searchParams.has("error")) {
-      setMessage("That password reset link is invalid or expired. Request a new one from the login page.");
+      setMessage(inviteFlow
+        ? "This invitation link is invalid or has expired. Ask your administrator to send a new invitation."
+        : "That password reset link is invalid or expired. Request a new one from the login page.");
       setChecking(false);
       return;
     }
@@ -82,9 +87,9 @@ export default function ResetPasswordScreen() {
           const { error: notificationError } = await supabase.from("notifications").insert({
             user_id: updateData.user.id,
             category: "security",
-            event_type: "password_reset_completed",
-            title: "Password reset completed",
-            message: "Your DeepFaces account password was successfully changed.",
+            event_type: isInvitation ? "password_setup_completed" : "password_reset_completed",
+            title: isInvitation ? "Password set up" : "Password reset completed",
+            message: isInvitation ? "Your FaceBridge password was set up." : "Your FaceBridge account password was successfully changed.",
             href: "/setting",
           });
           if (notificationError) console.error("Could not save password reset alert:", notificationError.message);
@@ -107,18 +112,35 @@ export default function ResetPasswordScreen() {
       <section className="relative w-full max-w-[460px] overflow-hidden rounded-[30px] border border-white/10 bg-white/[0.055] p-7 shadow-[0_30px_100px_rgba(0,0,0,0.4)] backdrop-blur-3xl sm:p-10">
         <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/70 to-transparent" />
         <div className="flex size-12 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-300"><Fingerprint size={23} /></div>
-        <p className="mt-6 text-[10px] font-bold tracking-[0.25em] text-cyan-400">ACCOUNT RECOVERY</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Set a new password</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-400">Choose a password with 6–12 characters, including uppercase, lowercase, a number, and a special character.</p>
+        <p className="mt-6 text-[10px] font-bold tracking-[0.25em] text-cyan-400">{isInvitation ? "WELCOME TO FACEBRIDGE" : "ACCOUNT RECOVERY"}</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{isInvitation ? "Create your password" : "Set a new password"}</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-400">Choose 6–12 characters with uppercase and lowercase letters, a number, and a special character. You can generate a suggestion below.</p>
 
         {checking ? (
-          <div className="mt-7 flex items-center gap-2 text-sm text-slate-300"><LoaderCircle size={16} className="animate-spin" /> Checking your secure reset link…</div>
+          <div className="mt-7 flex items-center gap-2 text-sm text-slate-300"><LoaderCircle size={16} className="animate-spin" /> Checking your secure {isInvitation ? "invitation" : "reset"} link…</div>
         ) : success ? (
           <div role="status" className="mt-7 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-4 text-sm leading-6 text-emerald-200">
-            Password updated. You can now <Link className="font-semibold underline underline-offset-2" href="/login">sign in</Link> with your new password.
+            {isInvitation ? "Your password is ready." : "Password updated."} You can now <Link className="font-semibold underline underline-offset-2" href="/login">sign in</Link> with it.
           </div>
         ) : ready ? (
           <form noValidate onSubmit={handleSubmit} className="mt-7 space-y-5">
+            <div className="rounded-xl border border-cyan-300/15 bg-cyan-300/[0.06] p-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const suggestion = generateStrongPassword();
+                  setPassword(suggestion);
+                  setConfirmPassword(suggestion);
+                  setShowPassword(true);
+                  setPasswordTouched(true);
+                  setConfirmTouched(true);
+                }}
+                className="text-sm font-semibold text-cyan-200 transition hover:text-white"
+              >
+                Suggest a strong password
+              </button>
+              <p className="mt-1 text-xs leading-5 text-slate-400">Generated in your browser. It is not sent by email; save it somewhere safe.</p>
+            </div>
             <PasswordField
               id="new-password"
               label="NEW PASSWORD"
@@ -153,6 +175,35 @@ export default function ResetPasswordScreen() {
       </section>
     </main>
   );
+}
+
+function generateStrongPassword() {
+  const uppercase = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lowercase = "abcdefghijkmnopqrstuvwxyz";
+  const numbers = "23456789";
+  const symbols = "!@#$%&*+-_";
+  const allCharacters = uppercase + lowercase + numbers + symbols;
+
+  function randomIndex(max: number) {
+    const range = 0x1_0000_0000;
+    const limit = Math.floor(range / max) * max;
+    const value = new Uint32Array(1);
+    do {
+      crypto.getRandomValues(value);
+    } while (value[0] >= limit);
+    return value[0] % max;
+  }
+
+  const pick = (characters: string) => characters[randomIndex(characters.length)];
+  const password = [pick(uppercase), pick(lowercase), pick(numbers), pick(symbols)];
+  while (password.length < 12) password.push(pick(allCharacters));
+
+  for (let index = password.length - 1; index > 0; index -= 1) {
+    const swapIndex = randomIndex(index + 1);
+    [password[index], password[swapIndex]] = [password[swapIndex], password[index]];
+  }
+
+  return password.join("");
 }
 
 function PasswordField({

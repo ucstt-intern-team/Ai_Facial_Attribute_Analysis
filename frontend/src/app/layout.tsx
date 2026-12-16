@@ -3,8 +3,9 @@ import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DeepFaces · Workspace",
-  description: "A face identity and notification workspace.",
+  title: "FaceBridge",
+  description: "A shared workspace for user management and face analysis tools.",
+  icons: { icon: "/face-scan.png" },
 };
 
 export default function RootLayout({

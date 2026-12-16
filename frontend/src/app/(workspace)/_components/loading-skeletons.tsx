@@ -68,8 +68,8 @@ export function WorkspaceLoadingSkeleton({ activeTab }: { activeTab: AppTab }) {
   if (activeTab === "notifications" || activeTab === "users") {
     const isIdentityPage = activeTab === "users";
     return (
-      <section role="status" aria-label={isIdentityPage ? "Loading identities" : "Loading notifications"} aria-busy="true" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/20">
-        <span className="sr-only">Loading {isIdentityPage ? "identity registry" : "notifications"}…</span>
+      <section role="status" aria-label={isIdentityPage ? "Loading user registry" : "Loading notifications"} aria-busy="true" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/20 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/20">
+        <span className="sr-only">Loading {isIdentityPage ? "user registry" : "notifications"}…</span>
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 dark:border-slate-700 sm:px-6"><Skeleton className="h-9 w-52 rounded-xl bg-slate-200 dark:bg-slate-700" /><Skeleton className="h-10 w-full max-w-[250px] rounded-xl bg-slate-200 dark:bg-slate-700" /></div>
         <div className="space-y-0 divide-y divide-slate-100 dark:divide-slate-700">
           {Array.from({ length: 6 }, (_, index) => <div key={index} className="flex items-center gap-4 px-5 py-5 sm:px-6">

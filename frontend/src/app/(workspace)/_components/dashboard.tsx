@@ -574,26 +574,23 @@ useEffect(() => {
     setBusy(true);
 
     try {
-      const { data, error } = await supabase
-        .from("users")
-        .insert({
-          name: input.name,
-          email: input.email,
-        })
-        .select(userSelect)
-        .single();
+      const response = await fetch("/api/admin/users/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const result = await response.json().catch(() => ({})) as { user?: UserRow; error?: string; invitedEmail?: string };
+      if (!response.ok || !result.user) throw new Error(result.error || "Could not send the invitation.");
 
-      if (error) throw error;
-
-      setUsers((current) => [data as UserRow, ...current]);
+      setUsers((current) => [result.user as UserRow, ...current.filter((user) => user.id !== result.user?.id)]);
       setDialog(null);
 
-      notify("success", "Directory identity added.");
+      notify("success", `Invitation email sent to ${result.invitedEmail || input.email}.`);
 
       void writeWorkspaceNotification(
         "identity_created",
-        "Identity added",
-        `${input.name} was added to the identity registry.`,
+        "User invited",
+        `${input.name} was invited to join FaceBridge.`,
         "/identityregistry",
       );
     } catch (error) {
@@ -640,8 +637,8 @@ useEffect(() => {
 
       void writeWorkspaceNotification(
         "identity_updated",
-        "Identity updated",
-        `${data.name} was updated in the identity registry.`,
+        "User updated",
+        `${data.name} was updated in the user registry.`,
         "/identityregistry",
       );
     } catch (error) {
@@ -697,13 +694,13 @@ useEffect(() => {
         "success",
         user.auth_user_id
           ? "Account, face profile, and linked identity data deleted."
-          : "Directory identity deleted.",
+          : "Directory user deleted.",
       );
 
       void writeWorkspaceNotification(
         "identity_deleted",
-        "Identity removed",
-        `${user.name} was removed from the identity registry.`,
+        "User removed",
+        `${user.name} was removed from the user registry.`,
         "/identityregistry",
       );
     } catch (error) {
@@ -798,7 +795,7 @@ useEffect(() => {
         "security",
         "sign_out",
         "Signed out",
-        "Your DeepFaces session was signed out.",
+        "Your FaceBridge session was signed out.",
         "/login",
       );
     }

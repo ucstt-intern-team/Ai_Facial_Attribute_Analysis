@@ -33,8 +33,8 @@ type Props = {
 };
 
 const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "users", label: "Identity registry", icon: Fingerprint },
+  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
+  { id: "users", label: "User registry", icon: Fingerprint },
   { id: "search", label: "Recognition", icon: PresentationIcon},
   { id: "video-search", label: "Video Search", icon: SearchIcon},
   { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
@@ -45,7 +45,7 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
 ];
 
 const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
   { id: "search", label: "Recognition", icon: PresentationIcon },
   { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "face", label: "Face enrollment", icon: ScanFace },
@@ -55,7 +55,7 @@ const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
 ];
 
 const sessionLoadingNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
   { id: "search", label: "Recognition", icon: PresentationIcon },
   { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "face", label: "Face enrollment", icon: ScanFace },
@@ -111,12 +111,12 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
 
   const navItems = role === "admin" ? adminNavItems : userNavItems;
   const displayedNavItems = roleKnown ? navItems : sessionLoadingNavItems;
-  const title = booting && activeTab === "overview" ? "Workspace" : activeTab === "overview"
-    ? (role === "admin" ? "Command center" : "My workspace")
+  const title = activeTab === "overview"
+    ? "Dashboard"
     : activeTab === "notifications"
       ? "Notifications"
       : activeTab === "users"
-        ? "Identity registry"
+        ? "User registry"
         : activeTab === "face"
           ? "Face enrollment"
           : activeTab === "search"
@@ -136,7 +136,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
         <SidebarHeader className="border-b border-sidebar-border py-3">
           <div className="flex items-center gap-3 px-1">
             <AppMark small />
-            <div className="min-w-0 group-data-[collapsible=icon]:hidden"><div className="text-sm font-bold tracking-wide text-white">DeepFaces</div><div className="mt-0.5 text-[11px] text-slate-400">Identity platform</div></div>
+            <div className="min-w-0 group-data-[collapsible=icon]:hidden"><div className="text-sm font-bold tracking-wide text-white">FaceBridge</div><div className="mt-0.5 text-[11px] text-slate-400">Identity workspace</div></div>
           </div>
         </SidebarHeader>
 
@@ -202,7 +202,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
 
     <div>
       <p className="text-[11px] font-medium text-[var(--secondary-text)]">
-        DeepFaces <span className="px-1">/</span>
+        FaceBridge <span className="px-1">/</span>
        <span className="text-[var(--primary-text)]">{title}</span>
       </p>
 
@@ -257,7 +257,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
       </ModalFrame>}
       {signOutConfirmOpen && <ModalFrame title="Sign out?" onClose={() => setSignOutConfirmOpen(false)} width="max-w-[420px]">
         <div className="p-5 sm:p-6">
-          <p className="text-sm leading-6 text-slate-600">Are you sure you want to sign out of your DeepFaces account?</p>
+          <p className="text-sm leading-6 text-slate-600">Are you sure you want to sign out of your FaceBridge account?</p>
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" onClick={() => setSignOutConfirmOpen(false)} className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">Stay signed in</button>
             <button type="button" onClick={() => { setSignOutConfirmOpen(false); void onSignOut(); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700"><LogOut size={15} /> Sign out</button>

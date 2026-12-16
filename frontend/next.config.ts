@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-   allowedDevOrigins: [
+  allowedDevOrigins: [
     "snowshoe-spirits-pedometer.ngrok-free.dev",
+    "utmost-purchase-aviation.ngrok-free.dev",
   ],
   async redirects() {
     return [
