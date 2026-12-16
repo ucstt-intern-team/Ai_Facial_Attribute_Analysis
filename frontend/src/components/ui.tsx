@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, Fingerprint, LoaderCircle, Search, Trash2, X } from "lucide-react";
+import { ClipboardList, LoaderCircle, Search, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import type { ToastMessage, UserRow } from "@/types";
@@ -8,8 +8,9 @@ import { getInitials } from "@/lib/utils";
 
 export function AppMark({ small = false }: { small?: boolean }) {
   return (
-    <div className={`flex shrink-0 items-center justify-center rounded-xl bg-[#2563eb] text-white shadow-lg shadow-blue-950/20 ${small ? "size-9 rounded-[11px]" : "size-11"}`}>
-      <Fingerprint size={small ? 19 : 22} strokeWidth={1.9} />
+    <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-cyan-200/30 bg-[#071522] shadow-lg shadow-blue-950/20 ${small ? "size-9 rounded-[11px]" : "size-11"}`}>
+      <img src="/face-scan.png" alt="" aria-hidden="true" className="size-full object-cover object-center" />
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-cyan-300/10 via-transparent to-blue-950/30" />
     </div>
   );
 }

@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { ArrowLeft, Fingerprint, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { AppMark } from "@/components/ui";
 
 export default function NotFound() {
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#081321] px-5 py-12 text-slate-100 sm:px-8">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-40" style={{ backgroundImage: "radial-gradient(circle at 50% 35%, rgba(59,130,246,.25), transparent 34%), linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px)", backgroundSize: "auto, 36px 36px, 36px 36px" }} />
       <section className="relative w-full max-w-[640px] rounded-[30px] border border-white/10 bg-[#10243a]/90 p-7 shadow-[0_35px_100px_-50px_rgba(37,99,235,.8)] backdrop-blur sm:p-11">
-        <div className="flex items-center gap-3"><span className="flex size-11 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-300"><Fingerprint size={22} /></span><div><p className="text-sm font-bold tracking-wide">DeepFaces</p><p className="mt-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-400">Identity platform</p></div></div>
+        <div className="flex items-center gap-3"><AppMark /><div><p className="text-sm font-bold tracking-wide">FaceBridge</p><p className="mt-0.5 text-[10px] uppercase tracking-[0.16em] text-slate-400">Identity workspace</p></div></div>
         <div className="mt-12">
           <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-blue-300">ERROR · 404</p>
           <h1 className="mt-3 text-4xl font-semibold tracking-[-0.05em] text-white sm:text-5xl">This page isn’t in the system.</h1>
