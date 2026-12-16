@@ -1076,9 +1076,6 @@ def verify_face_login(
 
     return {"verified": True, "auth_user_id": auth_user_id}
 
-
-
-
 def _face_iou(box_a: dict[str, int], box_b: dict[str, int]) -> float:
     ax1, ay1 = box_a["x"], box_a["y"]
     ax2, ay2 = ax1 + box_a["w"], ay1 + box_a["h"]
@@ -1990,7 +1987,6 @@ async def analyze_emotion(
             detail="Face analysis failed. Check the backend logs.",
         ) from error
 
-
 @app.post("/benchmark/recognition")
 def benchmark_recognition_models(
     images: list[UploadFile] = File(...),
@@ -2061,7 +2057,6 @@ def benchmark_recognition_models(
         "accuracy_definition": "Exact agreement with the admin-provided number of visible faces per image; this is count accuracy, not bounding-box precision/recall.",
         "results": results,
     }
-
 
 @app.post("/benchmark/identity")
 def benchmark_identity_models(
