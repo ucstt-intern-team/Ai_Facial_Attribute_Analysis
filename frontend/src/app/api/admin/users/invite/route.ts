@@ -8,7 +8,9 @@ export const runtime = "nodejs";
 const userColumns = "id,auth_user_id,name,email,role,face_enrolled_at,created_at";
 
 function getAppOrigin(request: Request) {
-  const configuredUrl = process.env.APP_BASE_URL;
+  const configuredUrl = process.env.APP_BASE_URL
+    || process.env.NEXT_PUBLIC_APP_URL
+    || "https://utmost-purchase-aviation.ngrok-free.dev";
   if (configuredUrl) return new URL(configuredUrl).origin;
 
   const requestUrl = new URL(request.url);
