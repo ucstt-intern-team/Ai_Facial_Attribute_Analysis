@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "FaceBridge",
   description: "A shared workspace for user management and face analysis tools.",
-  icons: { icon: "/face-scan.png" },
+  icons: { icon: "/facebridge-logo1.jpeg" },
 };
 
 export default function RootLayout({
