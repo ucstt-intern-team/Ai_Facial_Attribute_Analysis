@@ -57,7 +57,7 @@ const features = [
       en: "Get Started",
       my: "စတင်အသုံးပြုရန်",
     },
-    href: "/face-enrollment",
+    href: "/faceenrollment",
   },
   {
     title: {
@@ -135,7 +135,7 @@ const features = [
       en: "Try Matching",
       my: "စမ်းသပ်ရန်",
     },
-    href: "/face-matching",
+    href: "/facematching",
   },
   {
     title: {
@@ -174,7 +174,7 @@ const features = [
       en: "Try Video Search",
       my: "စမ်းသပ်ရန်",
     },
-    href: "/video-search",
+    href: "/videosearch",
   },
 ];
 
@@ -212,49 +212,49 @@ const colorStyles = {
 const text = {
   en: {
     breadcrumb: "About us",
-    badge: "ABOUT OUR SYSTEM",
-    heroTitle: "Smarter Face Analysis.",
-    heroHighlight: "Simpler Experience.",
+    badge: "ABOUT FACEBRIDGE",
+    heroTitle: "Face tools in one place.",
+    heroHighlight: "Made easier to use.",
     heroDescription:
-      "An AI-powered facial analysis system designed to make face enrollment, recognition, matching, and video search easier and more efficient.",
-    whyLabel: "OUR PURPOSE",
-    whyTitle: "Why We Built This System",
+      "FaceBridge brings face enrollment, photo review, face matching, and video search together in one workspace.",
+    whyLabel: "WHAT IT HELPS WITH",
+    whyTitle: "A clearer way to work with face images",
     whyDescription:
-      "We built this platform to explore how artificial intelligence and facial recognition technology can simplify identity-related tasks.",
+      "Use one workspace to set up a face profile, review photos, compare faces, and look for a person in selected video frames.",
     whySecond:
-      "Our goal is to bring face enrollment, recognition, matching, and video search together in one convenient platform.",
-    featureLabel: "SYSTEM FEATURES",
-    featureTitle: "Key Features",
+      "Administrators can manage user access, while each signed-in person can work with their own face profile and activity.",
+    featureLabel: "TOOLS",
+    featureTitle: "Tools in FaceBridge",
     featureDescription:
-      "Everything you can do with DeepFaces.",
-    privacyLabel: "PRIVACY & SECURITY",
-    privacyTitle: "Your Data Matters",
+      "Choose the tool that fits the task you need to complete.",
+    privacyLabel: "RESPONSIBLE USE",
+    privacyTitle: "Use face data thoughtfully",
     privacyDescription:
-      "Facial information is sensitive personal data. Only upload images you have permission to use. AI-generated results may not always be accurate and should be reviewed carefully.",
-    footer: "AI Facial Attribute Analysis System",
+      "Face photos and profiles are sensitive. Upload only images you have permission to use. Similarity scores are estimates, not proof of identity, and results should be reviewed by a person.",
+    footer: "FaceBridge identity workspace",
   },
   my: {
     breadcrumb: "ကျွန်ုပ်တို့အကြောင်း",
-    badge: "ကျွန်ုပ်တို့၏စနစ်အကြောင်း",
-    heroTitle: "ပိုမိုထက်မြက်သော Face Analysis။",
-    heroHighlight: "ပိုမိုလွယ်ကူသော အသုံးပြုမှု။",
+    badge: "FACEBRIDGE အကြောင်း",
+    heroTitle: "မျက်နှာဆိုင်ရာ လုပ်ဆောင်ချက်များ",
+    heroHighlight: "တစ်နေရာတည်းတွင်။",
     heroDescription:
-      "Face Enrollment, Recognition, Matching နှင့် Video Search များကို ပိုမိုလွယ်ကူစွာ အသုံးပြုနိုင်ရန် ဖန်တီးထားသော AI အခြေပြု System ဖြစ်ပါသည်။",
-    whyLabel: "ကျွန်ုပ်တို့၏ ရည်ရွယ်ချက်",
-    whyTitle: "ဒီ System ကို ဘာကြောင့် ဖန်တီးခဲ့တာလဲ",
+      "FaceBridge တွင် မျက်နှာစာရင်းသွင်းခြင်း၊ ပုံများကို စစ်ဆေးခြင်း၊ မျက်နှာနှိုင်းယှဉ်ခြင်းနှင့် ဗီဒီယိုအတွင်း ရှာဖွေခြင်းတို့ကို တစ်နေရာတည်းတွင် အသုံးပြုနိုင်ပါသည်။",
+    whyLabel: "အသုံးဝင်ပုံ",
+    whyTitle: "မျက်နှာပုံများနှင့် အလုပ်လုပ်ရန် ပိုမိုလွယ်ကူသော နည်းလမ်း",
     whyDescription:
-      "Artificial Intelligence နှင့် Facial Recognition နည်းပညာများကို အသုံးပြုပြီး မျက်နှာနှင့်သက်ဆိုင်သော လုပ်ဆောင်ချက်များကို ပိုမိုလွယ်ကူစေရန် ဖန်တီးထားခြင်းဖြစ်ပါသည်။",
+      "မျက်နှာ Profile ပြုလုပ်ခြင်း၊ ဓာတ်ပုံများကို စစ်ဆေးခြင်း၊ မျက်နှာများကို နှိုင်းယှဉ်ခြင်းနှင့် ရွေးချယ်ထားသော ဗီဒီယို Frame များအတွင်း ရှာဖွေခြင်းတို့ကို တစ်နေရာတည်းတွင် ပြုလုပ်နိုင်ပါသည်။",
     whySecond:
-      "Face Enrollment, Recognition, Matching နှင့် Video Search တို့ကို Platform တစ်ခုတည်းတွင် အဆင်ပြေစွာ အသုံးပြုနိုင်ရန် ရည်ရွယ်ပါသည်။",
-    featureLabel: "SYSTEM FEATURES",
-    featureTitle: "အဓိက လုပ်ဆောင်ချက်များ",
+      "Administrator များက အသုံးပြုသူများကို စီမံနိုင်ပြီး၊ ဝင်ရောက်ထားသော အသုံးပြုသူတစ်ဦးချင်းစီက မိမိ၏ Profile နှင့် လုပ်ဆောင်ချက်များကို အသုံးပြုနိုင်ပါသည်။",
+    featureLabel: "လုပ်ဆောင်ချက်များ",
+    featureTitle: "FaceBridge တွင် အသုံးပြုနိုင်သော Tools များ",
     featureDescription:
-      "DeepFaces တွင် အသုံးပြုနိုင်သော အဓိက လုပ်ဆောင်ချက်များ ဖြစ်ပါသည်။",
-    privacyLabel: "ကိုယ်ရေးအချက်အလက် လုံခြုံမှု",
-    privacyTitle: "သင့်ရဲ့ Data က အရေးကြီးပါတယ်",
+      "လုပ်ဆောင်လိုသော အလုပ်နှင့် ကိုက်ညီသည့် Tool ကို ရွေးချယ်ပါ။",
+    privacyLabel: "တာဝန်ယူအသုံးပြုမှု",
+    privacyTitle: "မျက်နှာဆိုင်ရာ အချက်အလက်များကို ဂရုတစိုက် အသုံးပြုပါ",
     privacyDescription:
-      "မျက်နှာဆိုင်ရာ အချက်အလက်များသည် အရေးကြီးသော ကိုယ်ရေးအချက်အလက်များဖြစ်ပါသည်။ အသုံးပြုခွင့်ရှိသော ပုံများကိုသာ Upload ပြုလုပ်သင့်ပါသည်။ AI မှ ထုတ်ပေးသော ရလဒ်များသည် အမြဲတမ်း မှန်ကန်မည်မဟုတ်သောကြောင့် သေချာစွာ ပြန်လည်စစ်ဆေးသင့်ပါသည်။",
-    footer: "AI Facial Attribute Analysis System",
+      "မျက်နှာဓာတ်ပုံများနှင့် Profile များသည် အရေးကြီးသော ကိုယ်ရေးအချက်အလက်များဖြစ်ပါသည်။ အသုံးပြုခွင့်ရှိသော ပုံများကိုသာ Upload လုပ်ပါ။ Similarity Score သည် ခန့်မှန်းတန်ဖိုးသာဖြစ်ပြီး လူတစ်ဦး၏ အထောက်အထားကို အတည်ပြုခြင်းမဟုတ်ပါ။ ရလဒ်များကို လူက ပြန်လည်စစ်ဆေးသင့်ပါသည်။",
+    footer: "FaceBridge Identity Workspace",
   },
 };
 
@@ -323,11 +323,11 @@ export default function AboutPage() {
           <div className="mt-6 flex flex-wrap items-center gap-5 text-xs text-slate-300 sm:text-sm">
             <span className="flex items-center gap-2">
               <ScanFace size={17} className="text-cyan-300" />
-              AI Face Analysis
+              Face tools
             </span>
             <span className="flex items-center gap-2">
               <ShieldCheck size={17} className="text-cyan-300" />
-              Facial Recognition
+              Image review
             </span>
           </div>
         </div>
@@ -364,10 +364,10 @@ export default function AboutPage() {
               </div>
               <div>
                 <p className="text-sm font-semibold">
-                  Intelligent Face Analysis
+                  FaceBridge workspace
                 </p>
                 <p className="text-xs text-white/70">
-                  AI-powered technology
+                  Tools for face images
                 </p>
               </div>
             </div>

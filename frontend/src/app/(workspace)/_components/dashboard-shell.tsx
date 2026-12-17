@@ -37,8 +37,8 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "users", label: "User registry", icon: Fingerprint },
   { id: "search", label: "Recognition", icon: PresentationIcon},
   { id: "video-search", label: "Video Search", icon: SearchIcon},
-  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "setting", label: "Setting", icon: SettingsIcon },
   { id: "about", label: "About us", icon: Info },
@@ -47,19 +47,9 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
 const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
   { id: "search", label: "Recognition", icon: PresentationIcon },
-  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
-  { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "video-search", label: "Video Search", icon: SearchIcon},
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "about", label: "About us", icon: Info },
-];
-
-const sessionLoadingNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
-  { id: "search", label: "Recognition", icon: PresentationIcon },
-  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "face", label: "Face enrollment", icon: ScanFace },
-  { id: "video-search", label: "Video Search", icon: SearchIcon },
+  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "about", label: "About us", icon: Info },
 ];
@@ -110,7 +100,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
   }
 
   const navItems = role === "admin" ? adminNavItems : userNavItems;
-  const displayedNavItems = roleKnown ? navItems : sessionLoadingNavItems;
+  const displayedNavItems = roleKnown ? navItems : [];
   const title = activeTab === "overview"
     ? "Dashboard"
     : activeTab === "notifications"
@@ -144,25 +134,33 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
           <SidebarGroup>
             <SidebarGroupLabel>Workspace</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
-                {displayedNavItems.map(({ id, label, icon: Icon }) => (
-                  <SidebarMenuItem key={id}>
-                    <SidebarMenuButton
-                      type="button"
-                      isActive={activeTab === id}
-                      tooltip={label}
-                      aria-disabled={booting}
-                      tabIndex={booting ? -1 : 0}
-                      onClick={() => { if (!booting) navigate(id); }}
-                      className="h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100"
-                    >
-                      <Icon className="text-slate-500 group-hover/menu-button:text-slate-300 group-data-[active=true]/menu-button:text-blue-300" />
-                      <span>{label}</span>
-                    </SidebarMenuButton>
-                    {id === "notifications" && unreadNotificationCount > 0 && <SidebarMenuBadge className="bg-blue-400 text-[#0c1b2d]">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</SidebarMenuBadge>}
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
+              {roleKnown ? (
+                <SidebarMenu>
+                  {displayedNavItems.map(({ id, label, icon: Icon }) => (
+                    <SidebarMenuItem key={id}>
+                      <SidebarMenuButton
+                        type="button"
+                        isActive={activeTab === id}
+                        tooltip={label}
+                        aria-disabled={booting}
+                        tabIndex={booting ? -1 : 0}
+                        onClick={() => { if (!booting) navigate(id); }}
+                        className="h-10 text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 data-active:bg-blue-500/20 data-active:text-blue-100"
+                      >
+                        <Icon className="text-slate-500 group-hover/menu-button:text-slate-300 group-data-[active=true]/menu-button:text-blue-300" />
+                        <span>{label}</span>
+                      </SidebarMenuButton>
+                      {id === "notifications" && unreadNotificationCount > 0 && <SidebarMenuBadge className="bg-blue-400 text-[#0c1b2d]">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</SidebarMenuBadge>}
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              ) : (
+                <div aria-label="Loading navigation" aria-busy="true" className="space-y-2 px-3 py-2">
+                  {Array.from({ length: 7 }, (_, index) => (
+                    <div key={index} className="h-10 animate-pulse rounded-lg bg-white/[0.05]" />
+                  ))}
+                </div>
+              )}
             </SidebarGroupContent>
           </SidebarGroup>
 

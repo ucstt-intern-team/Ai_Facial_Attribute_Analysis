@@ -16,7 +16,6 @@ import {
   ScanFace,
   AlertCircle,
   Loader2,
-  Sparkles,
 } from "lucide-react";
 
 type Match = {
@@ -224,10 +223,6 @@ const formatTimestamp = (seconds: number) => {
           </p>
         </div>
 
-        <div className="flex w-fit items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700">
-          <Sparkles size={14} />
-          AI-powered search
-        </div>
       </div>
 
       {/* Upload Cards */}

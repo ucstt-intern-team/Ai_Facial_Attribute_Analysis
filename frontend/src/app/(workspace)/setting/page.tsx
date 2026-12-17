@@ -14,37 +14,31 @@ import {
   LockKeyhole,
   ScanFace,
   ShieldCheck,
-  Sparkles,
   UserPlus,
   Video,
   Workflow,
 } from "lucide-react";
 
 /* --------------------------------
-   AI MODEL INFORMATION
+   SUPPORTED FACE MODELS
 --------------------------------- */
 
 const modelDetails = [
   {
-    name: "FaceNet512",
+    name: "Facenet512",
     dimension: "512 Dimensions",
-    category: "Face Embedding Model",
+    category: "Face embedding model",
     color: "blue",
     icon: Fingerprint,
     description:
-      "FaceNet512 converts a detected face into a numerical feature vector containing 512 values. This vector is called a facial embedding.",
+      "Facenet512 converts a detected face into a 512-value feature vector, called a facial embedding.",
     how: [
       "Receive a face image.",
       "Process and align the detected face.",
       "Generate a 512-dimensional facial embedding.",
       "Compare embeddings using a distance metric.",
     ],
-    uses: [
-      "Face enrollment",
-      "Face profile representation",
-      "Face matching",
-      "Searching for similar faces",
-    ],
+    uses: ["Face enrollment", "Face matching", "Video search"],
     advantages: [
       "Produces a 512-dimensional facial representation.",
       "Can be used for facial similarity comparison.",
@@ -55,12 +49,12 @@ const modelDetails = [
   },
   {
     name: "ArcFace",
-    dimension: "Angular Margin",
-    category: "Face Recognition Model",
+    dimension: "512 Dimensions",
+    category: "Face embedding model",
     color: "purple",
     icon: BrainCircuit,
     description:
-      "ArcFace is a face recognition approach that uses an angular margin during training to encourage better separation between facial identity representations.",
+      "ArcFace uses an angular-margin training objective and returns a facial feature vector that can be compared with another vector.",
     how: [
       "Receive a detected face image.",
       "Extract facial features through the recognition network.",
@@ -90,36 +84,35 @@ const modelDetails = [
 const workflowDetails = [
   {
     title: "Face Enrollment",
-    subtitle: "Create and store a face profile",
+    subtitle: "Capture poses and save a face profile",
     icon: UserPlus,
     color: "blue",
     steps: [
       {
-        title: "Upload Image",
-        description: "The user uploads a face image.",
+        title: "Guided Capture",
+        description: "The user captures the required forward, left, right, up, and down poses.",
       },
       {
-        title: "Face Detection",
-        description: "The system detects the face in the uploaded image.",
+        title: "Pose Check",
+        description: "Face landmarks are checked against each requested head pose.",
       },
       {
-        title: "Preprocessing",
-        description: "The detected face is prepared for feature extraction.",
+        title: "Capture Validation",
+        description: "The service validates the face position and capture before enrollment.",
       },
       {
         title: "Embedding Generation",
         description:
-          "The configured recognition model generates a facial embedding.",
+          "Each enabled Facenet512 or ArcFace model generates embeddings from aligned samples; three forward-facing captures are averaged for the saved profile.",
       },
       {
         title: "Save Profile",
         description:
-          "The facial embedding and profile information are stored.",
+          "The embeddings are saved to the profile linked to the signed-in account.",
       },
     ],
-    output: "A registered face profile with its facial embedding.",
-    model:
-      "FaceNet512 or ArcFace, depending on the configured enrollment model.",
+    output: "A face profile linked to the signed-in account, with embeddings for the enabled models.",
+    model: "Face landmark pose checks with the enabled Facenet512 and/or ArcFace embedding models.",
   },
   {
     title: "Face Recognition",
@@ -128,21 +121,21 @@ const workflowDetails = [
     color: "purple",
     steps: [
       {
-        title: "Upload Image",
-        description: "The user selects an image for analysis.",
+        title: "Choose an Input",
+        description: "Use a still image or the live camera analysis flow.",
       },
       {
         title: "Face Detection",
         description: "The detector locates one or more faces.",
       },
       {
-        title: "Face Extraction",
-        description: "Each detected face is extracted for processing.",
+        title: "Review Face Details",
+        description: "Review each detected face, its capture quality, and available estimates.",
       },
       {
         title: "Facial Analysis",
         description:
-          "Configured analysis models process the detected faces.",
+          "The service estimates attributes such as age, expression, facial presentation, and skin shade.",
       },
       {
         title: "Display Results",
@@ -150,20 +143,19 @@ const workflowDetails = [
           "The system displays available analysis results for each face.",
       },
     ],
-    output: "Detected faces and available facial analysis results.",
-    model:
-      "Face detector and configured facial analysis models. The exact models depend on the backend.",
+    output: "Detected faces, capture-quality details, and available attribute estimates. Live camera analysis also runs a basic blink check; uploaded images do not.",
+    model: "Configured face detection, FaceMesh checks, and DeepFace attribute analysis.",
   },
   {
     title: "Face Matching",
-    subtitle: "Compare two facial representations",
+    subtitle: "Compare your profile or search a group photo",
     icon: Fingerprint,
     color: "green",
     steps: [
       {
         title: "Select Faces",
         description:
-          "Choose an enrolled profile or upload two face images.",
+          "Compare with your own enrolled profile, or upload a group photo and a separate reference photo.",
       },
       {
         title: "Face Detection",
@@ -172,7 +164,7 @@ const workflowDetails = [
       {
         title: "Embedding Generation",
         description:
-          "Generate embeddings using the configured recognition model.",
+          "Generate embeddings with the enabled Facenet512 and/or ArcFace models.",
       },
       {
         title: "Similarity Comparison",
@@ -185,10 +177,8 @@ const workflowDetails = [
           "Apply the configured threshold and display the comparison result.",
       },
     ],
-    output:
-      "A similarity or distance score and a possible match decision.",
-    model:
-      "FaceNet512 or ArcFace, depending on the configured matching model.",
+    output: "A similarity score and threshold-based result. Profile mode checks only the signed-in user's enrollment; group-photo mode compares only the two uploaded images.",
+    model: "The enabled Facenet512 and/or ArcFace embedding models and their configured thresholds.",
   },
   {
     title: "Video Search",
@@ -226,8 +216,7 @@ const workflowDetails = [
     ],
     output:
       "Possible face matches and corresponding video timestamps.",
-    model:
-      "Configured face detector and embedding model. Verify the exact model in the video-search backend.",
+    model: "FaceMesh face detection with the enabled Facenet512 and/or ArcFace embedding models.",
   },
 ];
 
@@ -291,23 +280,22 @@ export default function SettingsPage() {
 
           <div className="relative">
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold tracking-wider">
-              <Sparkles size={15} className="text-amber-300" />
-              SYSTEM DOCUMENTATION
+              <Info size={15} className="text-cyan-300" />
+              FACEBRIDGE SYSTEM GUIDE
             </div>
 
             <h1 className="text-3xl font-bold leading-tight sm:text-4xl">
-              Settings & Model Guide
+              Models and workflows
             </h1>
 
             <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
-              Understand the AI models behind DeepFaces and explore
-              how each system function works.
+              Learn which face-embedding models the app supports and how enrollment, recognition, matching, and video search work. The backend settings determine which models are enabled.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-4 py-3 text-xs">
                 <BrainCircuit size={17} className="text-purple-300" />
-                AI Models
+                Supported Models
               </div>
 
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/10 px-4 py-3 text-xs">
@@ -334,20 +322,20 @@ export default function SettingsPage() {
               color: "text-blue-600",
             },
             {
-              label: "Documented Models",
+              label: "Supported Models",
               value: "02",
               icon: BrainCircuit,
               color: "text-purple-600",
             },
             {
-              label: "Embedding",
+              label: "Embedding Size",
               value: "512-D",
               icon: Fingerprint,
               color: "text-emerald-600",
             },
             {
-              label: "System Guide",
-              value: "AI",
+              label: "Enrollment Poses",
+              value: "05",
               icon: Info,
               color: "text-orange-600",
             },
@@ -388,7 +376,7 @@ export default function SettingsPage() {
             >
               <span className="flex items-center gap-2">
                 <BrainCircuit size={16} />
-                AI Models
+                Embedding Models
               </span>
             </button>
 
@@ -409,19 +397,18 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* AI MODELS */}
+        {/* EMBEDDING MODELS */}
 
         {activeTab === "models" && (
           <section className="space-y-5">
 
             <div>
               <h2 className="text-xl font-bold sm:text-2xl">
-                Our AI Recognition Models
+                Supported Face Embedding Models
               </h2>
 
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Learn how facial embeddings are generated and used
-                for identity comparison.
+                Facenet512 and ArcFace are supported for enrollment and comparison. The backend configuration controls which models are active.
               </p>
             </div>
 
@@ -622,7 +609,7 @@ export default function SettingsPage() {
                   </h3>
 
                   <p className="mt-2 text-xs leading-6 text-blue-900/80 dark:text-blue-200/80">
-                    FaceNet512 and ArcFace are embedding model options.
+                    Facenet512 and ArcFace are embedding model options.
                     The actual model used by each operation is determined
                     by its backend configuration. Check the Python service
                     before treating either model as the active model for
@@ -646,8 +633,7 @@ export default function SettingsPage() {
               </h2>
 
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Explore the individual processing workflow of each
-                DeepFaces function.
+                These steps describe how FaceBridge processes each task.
               </p>
             </div>
 
@@ -885,8 +871,8 @@ export default function SettingsPage() {
                 Facial data is sensitive personal information. Only use
                 images with appropriate permission, protect stored
                 embeddings, and restrict access to authorized users.
-                AI matching results should be reviewed and should not
-                be treated as definitive proof of identity.
+                Matching results are estimates. Review them carefully; they
+                are not proof of a person's identity.
               </p>
 
             </div>
@@ -906,11 +892,11 @@ export default function SettingsPage() {
         <footer className="border-t border-slate-200 pt-5 text-center dark:border-slate-800">
 
           <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">
-            DeepFaces · AI Facial Attribute Analysis System
+            FaceBridge · Identity workspace
           </p>
 
           <p className="text-[10px] text-slate-400">
-            System documentation and model guide
+            Models and workflows overview
           </p>
 
         </footer>
