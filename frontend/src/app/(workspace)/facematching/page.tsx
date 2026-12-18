@@ -414,6 +414,7 @@ export default function FaceMatchingPage() {
               for a face in a group photo using a separate reference image.
             </p>
           </div>
+
         </div>
 
         <div className="mt-5 flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/80 p-4 text-blue-950 dark:border-blue-900/70 dark:bg-blue-950/30 dark:text-blue-100">

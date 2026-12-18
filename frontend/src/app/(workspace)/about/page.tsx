@@ -29,10 +29,6 @@ const features = [
       en: "Create your face profile",
       my: "မျက်နှာ Profile ပြုလုပ်ခြင်း",
     },
-    description: {
-      en: "Register your face for future recognition.",
-      my: "နောင်တွင် Recognition ပြုလုပ်နိုင်ရန် မျက်နှာ Profile ကို Register ပြုလုပ်ပါ။",
-    },
     points: {
       en: [
         "Capture your face",
@@ -48,14 +44,14 @@ const features = [
       ],
     },
     image:
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&q=90",
-    imageAlt: "Face enrollment portrait",
+      "https://saltosystems.com/sites/default/files/styles/breakpoint_1920/public/images/contents/salto-xs4-face-prodcuts-mobile-self-enrollement-feature-01_0.png?itok=BHv3Mcrq",
+    imageAlt: "Mobile face enrollment with facial alignment guide",
     imageFit: "contain",
     icon: UserPlus,
     color: "blue",
     button: {
-      en: "Get Started",
-      my: "စတင်အသုံးပြုရန်",
+      en: "Try Enrollment",
+      my: "စမ်းသပ်ရန်",
     },
     href: "/faceenrollment",
   },
@@ -67,10 +63,6 @@ const features = [
     subtitle: {
       en: "Analyze faces in a photo",
       my: "ပုံထဲရှိ မျက်နှာများကို စစ်ဆေးခြင်း",
-    },
-    description: {
-      en: "Discover faces and view available facial analysis results.",
-      my: "ပုံထဲရှိ မျက်နှာများကို ရှာဖွေပြီး ရရှိနိုင်သော Analysis ရလဒ်များကို ကြည့်ရှုပါ။",
     },
     points: {
       en: [
@@ -87,8 +79,8 @@ const features = [
       ],
     },
     image:
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=900&q=90",
-    imageAlt: "Full face portrait for recognition",
+      "https://res.cloudinary.com/upwork-cloud/image/upload/c_scale%2Cw_1000/v1688967290/catalog/1677744763008335872/yjlzeaziksik3iiqnpqk.jpg",
+    imageAlt: "Multiple faces detected with computer vision bounding boxes",
     imageFit: "contain",
     icon: ScanFace,
     color: "purple",
@@ -107,10 +99,6 @@ const features = [
       en: "Check if two faces match",
       my: "မျက်နှာနှစ်ခုကို နှိုင်းယှဉ်ခြင်း",
     },
-    description: {
-      en: "Compare a face with your enrolled profile.",
-      my: "ရွေးချယ်ထားသော မျက်နှာကို Register လုပ်ထားသော Profile နှင့် နှိုင်းယှဉ်ပါ။",
-    },
     points: {
       en: [
         "Compare with your profile",
@@ -126,8 +114,8 @@ const features = [
       ],
     },
     image:
-      "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=900&q=90",
-    imageAlt: "Full face portrait for face matching",
+      "https://cdn.sanity.io/images/n3llol44/production/e8f2978219f25f29ca668c560a6ec3bb0a47dca0-1024x1024.png",
+    imageAlt: "Two facial portraits compared with biometric landmarks",
     imageFit: "contain",
     icon: Fingerprint,
     color: "green",
@@ -146,10 +134,6 @@ const features = [
       en: "Find a face in a video",
       my: "Video ထဲတွင် မျက်နှာရှာဖွေခြင်း",
     },
-    description: {
-      en: "Search selected video frames for a reference face.",
-      my: "Reference Face ကို အသုံးပြုပြီး Video Frame များအတွင်း ရှာဖွေပါ။",
-    },
     points: {
       en: [
         "Search for a face in a video",
@@ -165,8 +149,8 @@ const features = [
       ],
     },
     image:
-      "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=900&q=90",
-    imageAlt: "Portrait representing video search",
+      "https://i.blogs.es/48ade8/sistema-de-vigilancia-chino/1200_900.jpg",
+    imageAlt: "Video surveillance interface showing detected faces and matching records",
     imageFit: "contain",
     icon: Video,
     color: "orange",
@@ -184,28 +168,24 @@ const colorStyles = {
     icon: "bg-blue-100 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400",
     check: "text-blue-600 dark:text-blue-400",
     button: "bg-blue-600 hover:bg-blue-700",
-    overlay: "text-blue-600",
   },
   purple: {
     card: "border-purple-100 bg-purple-50/70 dark:border-purple-900/50 dark:bg-purple-950/20",
     icon: "bg-purple-100 text-purple-600 dark:bg-purple-500/15 dark:text-purple-400",
     check: "text-purple-600 dark:text-purple-400",
     button: "bg-purple-600 hover:bg-purple-700",
-    overlay: "text-purple-600",
   },
   green: {
     card: "border-emerald-100 bg-emerald-50/70 dark:border-emerald-900/50 dark:bg-emerald-950/20",
     icon: "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
     check: "text-emerald-600 dark:text-emerald-400",
     button: "bg-emerald-600 hover:bg-emerald-700",
-    overlay: "text-emerald-600",
   },
   orange: {
     card: "border-orange-100 bg-orange-50/70 dark:border-orange-900/50 dark:bg-orange-950/20",
     icon: "bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400",
     check: "text-orange-600 dark:text-orange-400",
     button: "bg-orange-600 hover:bg-orange-700",
-    overlay: "text-orange-600",
   },
 };
 
@@ -236,8 +216,8 @@ const text = {
   my: {
     breadcrumb: "ကျွန်ုပ်တို့အကြောင်း",
     badge: "FACEBRIDGE အကြောင်း",
-    heroTitle: "မျက်နှာဆိုင်ရာ လုပ်ဆောင်ချက်များ",
-    heroHighlight: "တစ်နေရာတည်းတွင်။",
+    heroTitle: "မျက်နှာဆိုင်ရာ လုပ်ဆောင်ချက်များကို",
+    heroHighlight: "တစ်နေရာတည်းတွင်စမ်းသပ်နိုင်ပါတယ်",
     heroDescription:
       "FaceBridge တွင် မျက်နှာစာရင်းသွင်းခြင်း၊ ပုံများကို စစ်ဆေးခြင်း၊ မျက်နှာနှိုင်းယှဉ်ခြင်းနှင့် ဗီဒီယိုအတွင်း ရှာဖွေခြင်းတို့ကို တစ်နေရာတည်းတွင် အသုံးပြုနိုင်ပါသည်။",
     whyLabel: "အသုံးဝင်ပုံ",
@@ -353,8 +333,8 @@ export default function AboutPage() {
 
           <div className="relative h-[190px] overflow-hidden rounded-[22px] border border-slate-200 dark:border-slate-700 sm:h-[220px]">
             <img
-              src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1000&q=85"
-              alt="Technology and data analysis"
+              src="https://facelinkpr.com/img/concepto-de-collage-de-reconocimiento-facial-_2_-_1_.webp"
+              alt="Portrait with facial landmark mapping for AI face analysis"
               className="h-full w-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 to-transparent" />
@@ -422,16 +402,8 @@ export default function AboutPage() {
                       src={feature.image}
                       alt={feature.imageAlt}
                       loading="lazy"
-                      className="h-full w-full object-contain object-center"
+                      className="h-full w-full object-cover object-center"
                     />
-                    <div className="absolute inset-x-2 bottom-2 flex items-center gap-2 rounded-xl border border-white/50 bg-white/90 px-3 py-2 shadow-sm backdrop-blur-md dark:border-slate-600 dark:bg-slate-900/90">
-                      <span className={`shrink-0 ${style.overlay}`}>
-                        <Check size={14} />
-                      </span>
-                      <p className="text-[11px] font-medium leading-[1.8] text-slate-800 dark:text-slate-100">
-                        {feature.description[language]}
-                      </p>
-                    </div>
                   </div>
 
                   {/* FEATURE POINTS */}
