@@ -9,7 +9,7 @@ import { getInitials } from "@/lib/utils";
 export function AppMark({ small = false }: { small?: boolean }) {
   return (
     <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-cyan-200/30 bg-[#071522] shadow-lg shadow-blue-950/20 ${small ? "size-9 rounded-[11px]" : "size-11"}`}>
-      <img src="/face-scan.png" alt="" aria-hidden="true" className="size-full object-cover object-center" />
+      <img src="/facebridge-logo1.jpeg" alt="" aria-hidden="true" className="size-full object-cover object-center" />
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-cyan-300/10 via-transparent to-blue-950/30" />
     </div>
   );
