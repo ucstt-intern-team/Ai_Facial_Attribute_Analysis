@@ -132,7 +132,6 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
 
         <SidebarContent>
           <SidebarGroup>
-            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
             <SidebarGroupContent>
               {roleKnown ? (
                 <SidebarMenu>
