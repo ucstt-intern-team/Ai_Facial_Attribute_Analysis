@@ -72,7 +72,6 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
   pathnameRef.current = pathname;
 
   const activeTab = workspaceTabFromPath(pathname);
-
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
 
   const [session, setSession] = useState<Session | null>(null);
@@ -504,6 +503,30 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
       authListener.subscription.unsubscribe();
     };
   }, [initialRole, loadData, notify, router]);
+  useEffect(() => {
+  if (!authReady || session) return;
+
+  const privatePageRoots = [
+    "/home",
+    "/notifications",
+    "/identityregistry",
+    "/recognition",
+    "/faceenrollment",
+    "/setting",
+    "/about",
+    "/videosearch",
+  ];
+
+  const isPrivatePage = privatePageRoots.some(
+    (root) =>
+      pathname === root ||
+      pathname.startsWith(`${root}/`),
+  );
+
+  if (isPrivatePage) {
+    router.replace("/login");
+  }
+}, [authReady, session, pathname, router]);
 
   // =========================================
   // 6. REALTIME WORKSPACE NOTIFICATIONS
@@ -786,29 +809,39 @@ useEffect(() => {
   // =========================================
 
   async function signOut() {
-    const supabase = supabaseRef.current;
-    if (!supabase) return;
+  const supabase = supabaseRef.current;
+  if (!supabase) return;
 
-    if (session) {
-      await writeNotification(
-        session.user.id,
-        "security",
-        "sign_out",
-        "Signed out",
-        "Your FaceBridge session was signed out.",
-        "/login",
-      );
-    }
-
-    const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      notify("error", error.message);
-    } else {
-      router.replace("/login");
-    }
+  if (session) {
+    await writeNotification(
+      session.user.id,
+      "security",
+      "sign_out",
+      "Signed out",
+      "Your FaceBridge session was signed out.",
+      "/login",
+    );
   }
 
+  const { error } = await supabase.auth.signOut({
+    scope: "local",
+  });
+
+  if (error) {
+    notify("error", error.message);
+    return;
+  }
+
+  clearLoginType();
+
+  setSession(null);
+  setNotifications([]);
+  setUsers([]);
+  setFaceEnrolledAt(null);
+
+  router.replace("/login");
+  router.refresh();
+}
   // =========================================
   // 12. SAVE PROFILE
   // =========================================
