@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bell, CheckCircle2, ChevronUp, Fingerprint, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SearchIcon, SettingsIcon, UserRound, UserRoundSearch } from "lucide-react";
+import { ArrowRight, Bell, CheckCircle2, ChevronUp, ContactRound, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SearchIcon, SettingsIcon, UserRound, UserRoundSearch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSidebar, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import type { LucideIcon } from "lucide-react";
@@ -34,7 +34,7 @@ type Props = {
 
 const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
-  { id: "users", label: "User registry", icon: Fingerprint },
+  { id: "users", label: "User registry", icon: ContactRound },
   { id: "search", label: "Recognition", icon: PresentationIcon},
   { id: "video-search", label: "Video Search", icon: SearchIcon},
   { id: "face", label: "Face enrollment", icon: ScanFace },

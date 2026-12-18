@@ -249,7 +249,7 @@ export default function FaceMatchingPage() {
             <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">Face matching</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Compare a photo with your own enrolled face profile, or look for a face in a group photo using a separate reference image.</p>
           </div>
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-blue-700 text-white shadow-lg shadow-blue-900/20"><Fingerprint size={26} /></div>
+         <div className="flex size-14 items-center justify-center rounded-2xl bg-blue-700 text-white shadow-lg shadow-blue-900/20"><Fingerprint size={26} /></div>
         </div>
         <div className="mt-5 flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/80 p-4 text-blue-950 dark:border-blue-900/70 dark:bg-blue-950/30 dark:text-blue-100">
           <Info size={18} className="mt-0.5 shrink-0 text-blue-700 dark:text-blue-300" />

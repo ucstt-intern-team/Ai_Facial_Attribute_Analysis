@@ -7,16 +7,18 @@ import {
   ArrowRight,
   BrainCircuit,
   CheckCircle2,
-  ChevronDown,
   CircleHelp,
   Cpu,
   Database,
   Eye,
   Fingerprint,
   Info,
+  Image,
   LockKeyhole,
   Scan,
   ScanFace,
+  ScanEye,
+  ScanSearch,
   ShieldCheck,
   Sparkles,
   UserPlus,
@@ -24,6 +26,7 @@ import {
   Workflow,
   Zap,
   Layers3,
+  X,
 } from "lucide-react";
 
 /* ==========================================
@@ -36,7 +39,7 @@ const modelDetails = [
     dimension: "512 Dimensions",
     category: "Face Embedding Model",
     type: "Recognition",
-    icon: Fingerprint,
+    icon: ScanFace,
     gradient: "from-blue-500 to-cyan-400",
     iconBg: "bg-blue-500/10 text-blue-500",
     description:
@@ -86,36 +89,61 @@ const modelDetails = [
     dimension: "Framework",
     category: "Facial Attribute Analysis",
     type: "Analysis",
-    icon: ScanFace,
+    icon: Activity,
     gradient: "from-cyan-500 to-blue-500",
     iconBg: "bg-cyan-500/10 text-cyan-500",
     description:
-      "DeepFace is a facial analysis framework used to detect and analyze facial information through supported models.",
+      "DeepFace is the framework called by this backend for age, gender-presentation and facial-expression analysis, and for generating FaceNet512 / ArcFace embeddings. It is a framework, not one single neural-network model.",
     how: [
-      "Receive a face image.",
-      "Detect and extract the face.",
-      "Run configured facial analysis models.",
-      "Return available analysis results.",
+      "Receive the detected face or a cropped face region.",
+      "Call DeepFace.analyze() for age, gender or emotion, as configured.",
+      "Call DeepFace.represent() with FaceNet512 and/or ArcFace for identity embeddings.",
+      "Return estimates or embeddings to the matching and analysis pipeline.",
     ],
-    uses: ["Age estimation", "Gender estimation", "Facial analysis", "Face verification"],
+    uses: ["Age estimation", "Gender-presentation estimate", "Expression analysis", "Embedding generation"],
     advantages: [
-      "Provides multiple facial analysis functions.",
-      "Supports different recognition models.",
-      "Can integrate with facial analysis workflows.",
+      "Provides a common API for multiple facial analysis tasks.",
+      "Supports the recognition models enabled by the backend.",
+      "Works with selectable face-detector backends.",
     ],
     limitation:
-      "Results depend on the selected models, detector, image quality and preprocessing.",
+      "The uploaded source does not call a race-analysis action. Age, gender-presentation and emotion are estimates, not definitive personal attributes.",
+  },
+  {
+    name: "RetinaFace",
+    dimension: "Face Detector",
+    category: "Face Detection Model",
+    type: "Detection",
+    icon: ScanSearch,
+    gradient: "from-amber-500 to-orange-400",
+    iconBg: "bg-amber-500/10 text-amber-500",
+    description:
+      "RetinaFace detects faces in images and returns face regions that can be used for facial analysis and recognition. In the recognition backend, it is used as a primary detector across the full image and image tiles.",
+    how: [
+      "Receive an image or an image tile.",
+      "Locate face regions and facial features.",
+      "Return bounding boxes and detection confidence.",
+      "Merge overlapping detections to reduce duplicates.",
+    ],
+    uses: ["Face detection", "Group-photo analysis", "Face localization", "Recognition preprocessing"],
+    advantages: [
+      "Detects multiple faces in one image.",
+      "Provides face regions and confidence values.",
+      "Can be combined with other detectors to improve detection coverage.",
+    ],
+    limitation:
+      "Detection quality and speed depend on image resolution, face size, lighting and the configured detection pipeline.",
   },
   {
     name: "MediaPipe FaceMesh",
     dimension: "Facial Landmarks",
     category: "Face Landmark Detection",
     type: "Detection",
-    icon: Scan,
+    icon: ScanEye,
     gradient: "from-emerald-500 to-teal-400",
     iconBg: "bg-emerald-500/10 text-emerald-500",
     description:
-      "MediaPipe FaceMesh identifies facial landmarks to support facial geometry, alignment and pose-related processing.",
+      "MediaPipe FaceMesh provides facial landmarks used for guided pose validation, eye-aspect measurements, face-region geometry and video-frame face processing.",
     how: [
       "Receive an image or camera frame.",
       "Detect facial landmarks.",
@@ -129,58 +157,34 @@ const modelDetails = [
       "Useful for real-time facial processing.",
     ],
     limitation:
-      "Landmark quality can be affected by occlusion, camera angle and image quality.",
+      "Landmark quality can be affected by occlusion, camera angle and image quality. The blink challenge is a basic liveness check, not proof of physical presence.",
   },
   {
-    name: "ViT Face Expression",
-    dimension: "Vision Transformer",
-    category: "Emotion Recognition",
-    type: "Emotion",
-    icon: BrainCircuit,
-    gradient: "from-orange-500 to-amber-400",
-    iconBg: "bg-orange-500/10 text-orange-500",
+    name: "OpenCV",
+    dimension: "Image Processing",
+    category: "Computer Vision Library",
+    type: "Detection Support",
+    icon: Image,
+    gradient: "from-slate-500 to-slate-700",
+    iconBg: "bg-slate-500/10 text-slate-600",
     description:
-      "A Vision Transformer model that analyzes facial images and predicts expression categories.",
+      "OpenCV handles image decoding, resizing, color conversion, cropping, rotation-based alignment, video frame extraction and the OpenCV detector backend used by the ensemble pipeline.",
     how: [
-      "Receive a face image.",
-      "Preprocess the image.",
-      "Pass the image through the Vision Transformer.",
-      "Return predicted expression labels and scores.",
+      "Decode uploaded images and video frames.",
+      "Resize or upscale image tiles and face crops when needed.",
+      "Crop and rotate face regions using landmark-derived geometry.",
+      "Provide the OpenCV detector option through DeepFace.",
     ],
-    uses: ["Emotion recognition", "Expression classification"],
+    uses: ["Image preprocessing", "Face crop alignment", "Video frame extraction", "OpenCV detector backend"],
     advantages: [
-      "Uses transformer-based image analysis.",
-      "Provides expression classification scores.",
-      "Supports facial expression classification.",
+      "Provides core image and video processing operations.",
+      "Supports preprocessing before embedding generation.",
+      "Can be selected as one detector in the ensemble configuration.",
     ],
     limitation:
-      "Predictions can be affected by lighting, image quality and expression variations.",
+      "OpenCV is a computer-vision library, not a face-identity embedding model. Its detector backend is one option alongside RetinaFace and MediaPipe.",
   },
-  {
-    name: "FER-2013 Emotion Model",
-    dimension: "Custom CNN",
-    category: "Emotion Classification",
-    type: "Custom Model",
-    icon: Activity,
-    gradient: "from-pink-500 to-rose-400",
-    iconBg: "bg-pink-500/10 text-pink-500",
-    description:
-      "A custom CNN emotion classification model trained using the FER-2013 dataset.",
-    how: [
-      "Receive a facial image.",
-      "Resize and preprocess the image to 48 × 48.",
-      "Pass the image through the trained CNN.",
-      "Predict one of seven emotion categories.",
-    ],
-    uses: ["Emotion classification", "CNN experimentation"],
-    advantages: [
-      "Custom-trained using FER-2013.",
-      "Predicts seven emotion categories.",
-      "Can integrate into an emotion analysis service.",
-    ],
-    limitation:
-      "Classification performance depends on training quality, dataset balance and image quality.",
-  },
+
 ];
 
 /* ==========================================
@@ -235,7 +239,7 @@ const workflowDetails = [
     output:
       "Detected faces, capture-quality details and available facial attribute estimates.",
     model:
-      "Configured face detection, FaceMesh checks, DeepFace attribute analysis and the configured emotion model.",
+      "The default ensemble runs RetinaFace, MediaPipe and OpenCV on the full image, then RetinaFace and MediaPipe on overlapping image tiles. DeepFace runs age analysis during detection and separate gender / emotion analysis on each face crop.",
     steps: [
       {
         title: "Choose an Input",
@@ -311,7 +315,7 @@ const workflowDetails = [
     output:
       "Possible face matches and corresponding video timestamps.",
     model:
-      "FaceMesh face detection with enabled FaceNet512 and/or ArcFace embedding models.",
+      "MediaPipe FaceMesh samples video frames at one-second intervals; enabled FaceNet512 and/or ArcFace models generate embeddings for each detected face.",
     steps: [
       {
         title: "Upload Reference Face",
@@ -386,7 +390,7 @@ type TabName = "models" | "workflow";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<TabName>("models");
-  const [expandedModel, setExpandedModel] = useState<number | null>(null);
+  const [selectedModel, setSelectedModel] = useState<number | null>(null);
   const [activeWorkflow, setActiveWorkflow] = useState(0);
 
   return (
@@ -395,8 +399,8 @@ export default function SettingsPage() {
 
         {/* PAGE HEADER */}
 
-        <section className="relative overflow-hidden rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-          <div className="absolute -right-10 -top-10 size-48 rounded-full bg-blue-100/60 blur-3xl dark:bg-blue-500/10" />
+        <section className="relative overflow-hidden rounded-[24px] border border-[#1b3552] bg-[#0B1B2E] p-6 text-white shadow-lg sm:p-8">
+          <div className="absolute -right-10 -top-10 size-48 rounded-full bg-blue-500/15 blur-3xl" />
 
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -409,13 +413,13 @@ export default function SettingsPage() {
                 System Overview
               </h1>
 
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-500 dark:text-slate-400">
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
                 Explore the AI technologies and processing workflows
                 behind the FaceBridge facial recognition system.
               </p>
             </div>
 
-            <div className="hidden size-20 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-50 to-purple-50 text-blue-600 dark:from-blue-500/10 dark:to-purple-500/10 dark:text-blue-400 sm:flex">
+            <div className="hidden size-20 shrink-0 items-center justify-center rounded-3xl border border-blue-400/20 bg-blue-500/10 text-blue-300 sm:flex">
               <BrainCircuit size={40} strokeWidth={1.5} />
             </div>
           </div>
@@ -428,7 +432,7 @@ export default function SettingsPage() {
             {
               label: "Technologies",
               value: "06",
-              description: "Models and frameworks",
+              description: "Models, frameworks and CV tools",
               icon: BrainCircuit,
               color: "text-blue-500",
               bg: "bg-blue-500/10",
@@ -542,8 +546,8 @@ export default function SettingsPage() {
                 </div>
 
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Explore the technologies used for facial recognition,
-                  landmark detection, facial analysis and emotion classification.
+                  Explore the actual recognition models, detection backends,
+                  landmark processing and facial-analysis pipeline used by the backend.
                 </p>
               </div>
 
@@ -552,23 +556,22 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:grid-cols-3 xl:gap-6">
               {modelDetails.map((model, index) => {
                 const Icon = model.icon;
-                const expanded = expandedModel === index;
 
                 return (
                   <article
                     key={model.name}
-                    className="group overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
+                    className="group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_8px_30px_-18px_rgba(15,23,42,0.22)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_20px_45px_-22px_rgba(37,99,235,0.28)] dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div className={`h-1 bg-gradient-to-r ${model.gradient}`} />
 
-                    <div className="p-5">
+                    <div className="flex flex-1 flex-col p-5 sm:p-6">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ${model.iconBg}`}>
-                            <Icon size={23} />
+                          <div className={`flex size-12 shrink-0 items-center justify-center rounded-2xl ring-1 ring-black/5 ${model.iconBg}`}>
+                            <Icon size={23} strokeWidth={1.9} />
                           </div>
 
                           <div className="min-w-0">
@@ -592,11 +595,11 @@ export default function SettingsPage() {
                         </span>
                       </div>
 
-                      <p className="mt-4 min-h-[72px] text-xs leading-6 text-slate-600 dark:text-slate-300">
+                      <p className="mt-4 min-h-[76px] text-[13px] leading-6 text-slate-600 dark:text-slate-300">
                         {model.description}
                       </p>
 
-                      <div className="mt-5 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/70">
+                      <div className="mt-5 flex-1 rounded-2xl border border-slate-100 bg-gradient-to-br from-slate-50 to-white p-4 dark:border-slate-800 dark:from-slate-800/80 dark:to-slate-800/30 sm:p-5">
                         <div className="flex items-center gap-2">
                           <Zap size={15} className="text-blue-500" />
                           <p className="text-xs font-bold">
@@ -620,75 +623,119 @@ export default function SettingsPage() {
                       </div>
 
                       <button
-                        onClick={() => setExpandedModel(expanded ? null : index)}
-                        className="mt-4 flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-xs font-semibold transition hover:border-blue-300 hover:bg-blue-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                        onClick={() => setSelectedModel(index)}
+                        className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200/80 bg-blue-50/80 px-4 py-3.5 text-xs font-semibold text-blue-700 transition-all hover:border-blue-400 hover:bg-blue-100 hover:shadow-sm dark:border-blue-900/50 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20"
                       >
-                        <span className="text-blue-600 dark:text-blue-400">
-                          {expanded ? "Hide details" : "Explore model details"}
-                        </span>
-
-                        <ChevronDown
-                          size={16}
-                          className={`text-blue-500 transition-transform ${expanded ? "rotate-180" : ""}`}
-                        />
+                        Explore Model Details
+                        <ArrowRight size={15} />
                       </button>
-
-                      {expanded && (
-                        <div className="mt-5 space-y-5 border-t border-slate-100 pt-5 dark:border-slate-800">
-                          <div>
-                            <p className="text-xs font-bold">
-                              Common Applications
-                            </p>
-
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              {model.uses.map((use) => (
-                                <span
-                                  key={use}
-                                  className="rounded-lg bg-blue-50 px-3 py-2 text-[10px] font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
-                                >
-                                  {use}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div>
-                            <p className="text-xs font-bold">
-                              Key Advantages
-                            </p>
-
-                            <div className="mt-3 space-y-2">
-                              {model.advantages.map((item) => (
-                                <div key={item} className="flex items-start gap-2">
-                                  <CheckCircle2
-                                    size={14}
-                                    className="mt-0.5 shrink-0 text-emerald-500"
-                                  />
-                                  <p className="text-[11px] leading-5 text-slate-600 dark:text-slate-300">
-                                    {item}
-                                  </p>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20">
-                            <p className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
-                              <CircleHelp size={15} />
-                              Limitations
-                            </p>
-
-                            <p className="mt-2 text-[11px] leading-6 text-amber-900/80 dark:text-amber-200/80">
-                              {model.limitation}
-                            </p>
-                          </div>
-                        </div>
-                      )}
                     </div>
                   </article>
                 );
               })}
             </div>
+
+            {/* MODEL DETAILS MODAL */}
+            {selectedModel !== null && (() => {
+              const model = modelDetails[selectedModel];
+              const Icon = model.icon;
+
+              return (
+                <div
+                  className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+                  onClick={() => setSelectedModel(null)}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="model-modal-title"
+                    onClick={(e) => e.stopPropagation()}
+                    className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                  >
+                    <div className={`h-1.5 bg-gradient-to-r ${model.gradient}`} />
+
+                    <div className="p-6 sm:p-8">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                          <div className={`flex size-14 items-center justify-center rounded-2xl ${model.iconBg}`}>
+                            <Icon size={27} />
+                          </div>
+                          <div>
+                            <h2 id="model-modal-title" className="text-xl font-bold text-slate-900 dark:text-white">
+                              {model.name}
+                            </h2>
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                              {model.category}
+                            </p>
+                            <span className="mt-2 inline-block rounded-full bg-blue-50 px-3 py-1 text-[10px] font-semibold text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+                              {model.dimension}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => setSelectedModel(null)}
+                          aria-label="Close model details"
+                          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 transition hover:bg-red-50 hover:text-red-500 dark:bg-slate-800"
+                        >
+                          <X size={20} />
+                        </button>
+                      </div>
+
+                      <div className="mt-7">
+                        <h3 className="text-sm font-bold">Model Overview</h3>
+                        <p className="mt-2 text-sm leading-7 text-slate-600 dark:text-slate-300">
+                          {model.description}
+                        </p>
+                      </div>
+
+                      <div className="mt-7">
+                        <h3 className="text-sm font-bold">Common Applications</h3>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {model.uses.map((use) => (
+                            <span key={use} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+                              {use}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="mt-7">
+                        <h3 className="text-sm font-bold">Key Advantages</h3>
+                        <div className="mt-3 space-y-3">
+                          {model.advantages.map((item) => (
+                            <div key={item} className="flex items-start gap-3">
+                              <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-500" />
+                              <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
+                                {item}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
+                        <h3 className="flex items-center gap-2 text-sm font-bold text-amber-800 dark:text-amber-300">
+                          <CircleHelp size={17} />
+                          Limitations
+                        </h3>
+                        <p className="mt-2 text-xs leading-7 text-amber-900/80 dark:text-amber-200/80">
+                          {model.limitation}
+                        </p>
+                      </div>
+
+                      <div className="mt-7 flex justify-end border-t border-slate-100 pt-5 dark:border-slate-800">
+                        <button
+                          onClick={() => setSelectedModel(null)}
+                          className="rounded-xl bg-blue-600 px-6 py-3 text-xs font-semibold text-white transition hover:bg-blue-700"
+                        >
+                          Close Details
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="rounded-[20px] border border-blue-200 bg-blue-50/70 p-5 dark:border-blue-900/50 dark:bg-blue-950/20">
               <div className="flex items-start gap-3">
@@ -701,12 +748,13 @@ export default function SettingsPage() {
 
                   <p className="mt-2 text-xs leading-7 text-blue-900/80 dark:text-blue-200/80">
                     FaceNet512 and ArcFace generate facial embeddings.
+                    RetinaFace detects and locates faces for analysis.
                     DeepFace provides a facial analysis framework.
                     MediaPipe FaceMesh handles facial landmarks.
-                    ViT Face Expression and the custom FER-2013 CNN
-                    are emotion classification implementations.
-                    The actual model used by each feature depends on
-                    backend configuration.
+                    DeepFace is used for facial attribute analysis, including
+                    age, gender and emotion estimation. MediaPipe FaceMesh
+                    supports facial landmarks, alignment, pose checks and
+                    blink-based camera validation.
                   </p>
                 </div>
               </div>
