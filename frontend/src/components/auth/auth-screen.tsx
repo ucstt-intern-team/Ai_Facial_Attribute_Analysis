@@ -192,11 +192,9 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
     setBusy(true);
     try {
       const supabase = createClient();
-      const redirectUrl = new URL(
-        "/auth/callback",
-        process.env.NEXT_PUBLIC_APP_URL || "https://utmost-purchase-aviation.ngrok-free.dev",
-      );
+      const redirectUrl = new URL("/auth/confirm", window.location.origin);
       redirectUrl.searchParams.set("next", "/reset-password");
+      redirectUrl.searchParams.set("type", "recovery");
       const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
         redirectTo: redirectUrl.toString(),
       });

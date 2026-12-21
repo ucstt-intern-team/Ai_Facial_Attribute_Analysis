@@ -94,6 +94,43 @@ create table if not exists public.notifications (
   created_at timestamp with time zone not null default now()
 );
 
+-- Shared alerts are visible to administrators; each administrator has a
+-- separate read marker so one person's read state does not affect another's.
+create table if not exists public.workspace_notifications (
+  id uuid primary key default gen_random_uuid(),
+  event_type text not null,
+  title varchar(120) not null,
+  message text not null,
+  href text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamp with time zone not null default now()
+);
+
+create index if not exists workspace_notifications_created_idx
+  on public.workspace_notifications(created_at desc);
+
+create table if not exists public.workspace_notification_reads (
+  notification_id uuid not null references public.workspace_notifications(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  read_at timestamp with time zone not null default now(),
+  primary key (notification_id, user_id)
+);
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'workspace_notifications'
+    ) then
+    execute 'alter publication supabase_realtime add table public.workspace_notifications';
+  end if;
+end;
+$$;
+
 create index if not exists notifications_user_created_idx
   on public.notifications(user_id, created_at desc);
 
@@ -106,8 +143,14 @@ create table if not exists public.recognition_history (
   result_text text not null,
   face_count integer not null default 0 check (face_count >= 0),
   result_data jsonb not null,
+  image_path text,
   created_at timestamp with time zone not null default now()
 );
+
+-- Keep this migration for existing installs created before images were kept
+-- with history entries.
+alter table public.recognition_history
+  add column if not exists image_path text;
 
 -- Benchmark history stores aggregate model metrics only, never the uploaded images.
 create table if not exists public.face_model_benchmark_runs (
@@ -239,6 +282,8 @@ $$;
 alter table public.users enable row level security;
 alter table public.face_profiles enable row level security;
 alter table public.notifications enable row level security;
+alter table public.workspace_notifications enable row level security;
+alter table public.workspace_notification_reads enable row level security;
 alter table public.recognition_history enable row level security;
 alter table public.face_model_benchmark_runs enable row level security;
 
@@ -250,7 +295,10 @@ begin
     select tablename, policyname
     from pg_policies
     where schemaname = 'public'
-      and tablename in ('users', 'face_profiles', 'notifications', 'recognition_history')
+      and tablename in (
+        'users', 'face_profiles', 'notifications', 'workspace_notifications',
+        'workspace_notification_reads', 'recognition_history'
+      )
   loop
     execute format('drop policy if exists %I on public.%I', existing_policy.policyname, existing_policy.tablename);
   end loop;
@@ -291,6 +339,35 @@ create policy "Delete own notifications"
   on public.notifications for delete to authenticated
   using (user_id = (select auth.uid()));
 
+create policy "Admins can read workspace notifications"
+  on public.workspace_notifications for select to authenticated
+  using ((select public.is_admin()));
+
+create policy "Admins can create workspace notifications"
+  on public.workspace_notifications for insert to authenticated
+  with check ((select public.is_admin()) and created_by = (select auth.uid()));
+
+create policy "Admins can delete workspace notifications"
+  on public.workspace_notifications for delete to authenticated
+  using ((select public.is_admin()));
+
+create policy "Admins can read own workspace notification state"
+  on public.workspace_notification_reads for select to authenticated
+  using ((select public.is_admin()) and user_id = (select auth.uid()));
+
+create policy "Admins can create own workspace notification state"
+  on public.workspace_notification_reads for insert to authenticated
+  with check ((select public.is_admin()) and user_id = (select auth.uid()));
+
+create policy "Admins can update own workspace notification state"
+  on public.workspace_notification_reads for update to authenticated
+  using ((select public.is_admin()) and user_id = (select auth.uid()))
+  with check ((select public.is_admin()) and user_id = (select auth.uid()));
+
+create policy "Admins can delete own workspace notification state"
+  on public.workspace_notification_reads for delete to authenticated
+  using ((select public.is_admin()) and user_id = (select auth.uid()));
+
 create policy "Read own recognition history"
   on public.recognition_history for select to authenticated
   using (user_id = (select auth.uid()));
@@ -309,6 +386,7 @@ revoke all on public.face_profiles from public, anon, authenticated;
 revoke all on public.face_system_settings from public, anon, authenticated;
 revoke all on public.face_model_benchmark_runs from public, anon, authenticated;
 revoke all on public.notifications from public, anon;
+revoke all on public.workspace_notifications, public.workspace_notification_reads from public, anon, authenticated;
 revoke all on public.recognition_history from public, anon, authenticated;
 revoke all on public.users from anon;
 revoke update on public.users from authenticated;
@@ -317,9 +395,35 @@ grant select, insert, delete on public.users to authenticated;
 grant update (name) on public.users to authenticated;
 grant select, insert, delete on public.notifications to authenticated;
 grant update (read_at) on public.notifications to authenticated;
+grant select, insert, delete on public.workspace_notifications to authenticated;
+grant select, insert, update, delete on public.workspace_notification_reads to authenticated;
 grant select, insert, delete on public.recognition_history to authenticated;
 grant usage, select on sequence public.users_id_seq to authenticated;
-grant all on public.users, public.face_profiles, public.face_system_settings, public.face_model_benchmark_runs, public.recognition_history to service_role;
+grant all on public.users, public.face_profiles, public.face_system_settings, public.face_model_benchmark_runs, public.recognition_history, public.notifications, public.workspace_notifications, public.workspace_notification_reads to service_role;
+
+-- Recognition history photos are private and can only be accessed inside the
+-- signed-in owner's folder. The UI uses signed URLs for previews.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('recognition-images', 'recognition-images', false, 8388608, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Users can read their own recognition images" on storage.objects;
+create policy "Users can read their own recognition images"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'recognition-images' and (storage.foldername(name))[1] = (select auth.uid()::text));
+
+drop policy if exists "Users can upload their own recognition images" on storage.objects;
+create policy "Users can upload their own recognition images"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'recognition-images' and (storage.foldername(name))[1] = (select auth.uid()::text));
+
+drop policy if exists "Users can delete their own recognition images" on storage.objects;
+create policy "Users can delete their own recognition images"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'recognition-images' and (storage.foldername(name))[1] = (select auth.uid()::text));
 
 revoke all on function public.is_admin() from public, anon;
 grant execute on function public.is_admin() to authenticated;

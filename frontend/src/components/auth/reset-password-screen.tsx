@@ -58,9 +58,13 @@ export default function ResetPasswordScreen() {
     });
 
     void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) setMessage("Could not validate the reset link. Request a new one from the login page.");
+      if (error) setMessage(inviteFlow
+        ? "Could not validate this invitation. Ask your administrator to resend the invitation."
+        : "Could not validate the reset link. Request a new one from the login page.");
       else if (data.session) setReady(true);
-      else setMessage("That password reset link is invalid or expired. Request a new one from the login page.");
+      else setMessage(inviteFlow
+        ? "This invitation link is invalid or expired. Ask your administrator to resend the invitation."
+        : "That password reset link is invalid or expired. Request a new one from the login page.");
       setChecking(false);
     });
 
