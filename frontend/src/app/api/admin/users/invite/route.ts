@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { EMAIL_PATTERN } from "@/lib/auth-validation";
+import { getAppOrigin } from "@/lib/app-origin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -63,8 +64,9 @@ export async function POST(request: Request) {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
     const appOrigin = getAppOrigin(request);
-    const callbackUrl = new URL("/reset-password", appOrigin);
-    callbackUrl.searchParams.set("flow", "invite");
+    const callbackUrl = new URL("/auth/confirm", appOrigin);
+    callbackUrl.searchParams.set("next", "/reset-password?flow=invite");
+    callbackUrl.searchParams.set("type", "invite");
 
     const { data: existingProfile, error: existingProfileError } = await admin
       .from("users")
@@ -75,7 +77,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Could not check whether this email is already linked to a user." }, { status: 500 });
     }
     if (existingProfile?.auth_user_id) {
-      return NextResponse.json({ error: "This email is already linked to a FaceBridge account. Ask the user to sign in or reset their password." }, { status: 409 });
+      const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(existingProfile.auth_user_id);
+      if (authUserError) {
+        return NextResponse.json({ error: "Could not verify the existing account before resending its invitation." }, { status: 500 });
+      }
+      if (authUser.user?.email_confirmed_at) {
+        return NextResponse.json({ error: "This email already has a confirmed FaceBridge account. Ask the user to reset their password from the sign-in page." }, { status: 409 });
+      }
+      // A pending invite can be sent again after its link expires or is scanned.
     }
 
     const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
@@ -85,13 +94,18 @@ export async function POST(request: Request) {
     if (inviteError) {
       const isExistingAccount = /already registered|already been registered|user already exists/i.test(inviteError.message);
       const invalidRedirect = /redirect.*url|redirect_to|not allowed.*url/i.test(inviteError.message);
+      const emailDeliveryFailure = /error sending invite email|email_address_not_authorized|smtp|email provider/i.test(
+        `${inviteError.message} ${inviteError.code ?? ""}`,
+      );
       return NextResponse.json({
         error: isExistingAccount
           ? "This email already has a FaceBridge sign-in account. Ask the user to use the password reset option instead."
           : invalidRedirect
             ? `Supabase rejected the invitation redirect. Add ${callbackUrl.origin} to Authentication → URL Configuration → Redirect URLs, then try again.`
+            : emailDeliveryFailure
+              ? "Supabase could not deliver the invitation email. Check Authentication → Emails → SMTP Settings and make sure the saved host, sender address, username, and password match your provider. Then check Supabase Auth Logs for the provider error. If custom SMTP is disabled, the built-in sender only emails members of your Supabase organization."
             : `Could not send the invitation. ${inviteError.message}`,
-      }, { status: isExistingAccount ? 409 : 400 });
+      }, { status: isExistingAccount ? 409 : emailDeliveryFailure ? 502 : 400 });
     }
 
     if (!inviteData.user?.id) {

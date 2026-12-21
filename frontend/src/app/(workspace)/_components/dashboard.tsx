@@ -349,18 +349,8 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
         const currentPath = pathnameRef.current;
 
         if (
-          currentPath === "/identityregistry" &&
-          nextRole !== "admin"
-        ) {
-          router.replace("/home");
-        } else if (
-          !profile?.face_enrolled_at &&
-          currentPath !== "/faceenrollment"
-        ) {
-          router.replace("/faceenrollment");
-        } else if (
-          currentPath === "/setting" &&
-          nextRole !== "admin"
+          nextRole !== "admin" &&
+          (currentPath === "/identityregistry" || currentPath === "/setting")
         ) {
           router.replace("/home");
         }

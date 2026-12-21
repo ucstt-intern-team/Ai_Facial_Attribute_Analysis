@@ -1,34 +1,37 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getAppOrigin } from "@/lib/app-origin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-function getAppOrigin(request: NextRequest) {
-  const configuredUrl = process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_APP_URL;
+const APP_ORIGIN_FOR_LOCAL_URLS = "https://facebridge.invalid";
 
-  if (configuredUrl) {
-    try {
-      return new URL(configuredUrl).origin;
-    } catch {
-      // Fall back to the request origin if the app URL is malformed.
-    }
+function getSafeNextPath(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/reset-password";
+  try {
+    const target = new URL(value, APP_ORIGIN_FOR_LOCAL_URLS);
+    if (target.origin !== APP_ORIGIN_FOR_LOCAL_URLS) return "/reset-password";
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return "/reset-password";
   }
-
-  return new URL(request.url).origin;
 }
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const appOrigin = getAppOrigin(request);
   const code = requestUrl.searchParams.get("code");
+  const nextPath = getSafeNextPath(requestUrl.searchParams.get("next"));
 
   if (code) {
     try {
       const supabase = await createServerSupabaseClient();
       const { error } = await supabase.auth.exchangeCodeForSession(code);
-      if (!error) return NextResponse.redirect(new URL("/reset-password", appOrigin));
+      if (!error) return NextResponse.redirect(new URL(nextPath, appOrigin));
     } catch {
       // A failed or expired recovery code falls through to the reset screen.
     }
   }
 
-  return NextResponse.redirect(new URL("/reset-password?error=invalid-link", appOrigin));
+  const errorUrl = new URL(nextPath, appOrigin);
+  errorUrl.searchParams.set("error", "invalid-link");
+  return NextResponse.redirect(errorUrl);
 }

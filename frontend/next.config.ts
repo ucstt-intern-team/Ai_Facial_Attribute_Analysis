@@ -1,11 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: [
-    "snowshoe-spirits-pedometer.ngrok-free.dev",
-    "utmost-purchase-aviation.ngrok-free.dev",
-    "flint-debtless-stinger.ngrok-free.dev",
-  ],
+  // Permit rotating ngrok free subdomains without editing this file each time.
+  allowedDevOrigins: ["*.ngrok-free.dev"],
   async redirects() {
     return [
       {

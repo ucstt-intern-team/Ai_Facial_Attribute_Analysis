@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
       body.append("liveness_frames", frame, `liveness-${index + 1}.jpg`);
     }
 
-    const apiUrl = (process.env.FACE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
+    const apiUrl = (process.env.FACE_SERVICE_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
     const response = await fetch(`${apiUrl}/emotion/analyze`, {
       method: "POST",
       body,
