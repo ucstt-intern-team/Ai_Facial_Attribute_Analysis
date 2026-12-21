@@ -13,6 +13,7 @@ import {
   Clock3,
   History as HistoryIcon,
   ImagePlus,
+  Presentation,
   LoaderCircle,
   ScanFace,
   Search,
@@ -556,7 +557,7 @@ export default function FaceRecognization() {
     <section className="mx-auto max-w-[1280px] space-y-5">
       <section aria-labelledby="recognition-guide-title" className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-white p-4 dark:border-blue-900/70 dark:from-blue-950/50 dark:to-slate-900 sm:p-5">
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"><ScanFace size={18} /></span>
+          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-900/70 dark:text-blue-200"><Presentation size={18} /></span>
           <div>
             <h1 id="recognition-guide-title" className="text-sm font-bold text-slate-900 dark:text-white">What you can do here</h1>
             <p className="mt-1.5 max-w-5xl text-xs leading-5 text-slate-700 dark:text-slate-200">Use your camera or upload a photo to see which faces are detected. Each result includes a face preview, detection confidence, image quality, and estimates for age, expression, and facial presentation. Camera checks collect 24 frames and look for a blink; photo uploads skip this check. Estimates can be wrong, and facial presentation is not the same as someone’s gender identity.</p>

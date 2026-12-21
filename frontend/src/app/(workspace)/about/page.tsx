@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Noto_Sans_Myanmar } from "next/font/google";
 import {
   ArrowRight,
   Check,
@@ -18,6 +19,13 @@ import {
 } from "lucide-react";
 
 type Language = "en" | "my";
+
+// Load a real Myanmar font instead of relying on fonts installed on each device.
+const notoMyanmar = Noto_Sans_Myanmar({
+  subsets: ["myanmar"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
 
 const features = [
   {
@@ -243,16 +251,10 @@ export default function AboutPage() {
 
   const content = text[language];
 
-  const myanmarFont =
-    language === "my"
-      ? "'Noto Sans Myanmar', 'Myanmar Text', sans-serif"
-      : "inherit";
-
   return (
     <main
       lang={language === "my" ? "my" : "en"}
-      style={{ fontFamily: myanmarFont }}
-      className="min-h-screen overflow-x-hidden bg-[#f5f7fb] text-slate-900 dark:bg-[#080f1c] dark:text-white"
+      className={`min-h-screen w-full min-w-0 overflow-x-hidden bg-transparent text-slate-900 dark:bg-transparent dark:text-white ${language === "my" ? notoMyanmar.className : ""}`}
     >
       {/* HERO */}
       <section className="mx-3 mt-3 overflow-hidden rounded-[26px] bg-gradient-to-br from-[#132c50] via-[#14243e] to-[#211c45] px-5 py-8 text-white shadow-sm sm:mx-5 sm:px-8 sm:py-10">
@@ -268,7 +270,7 @@ export default function AboutPage() {
             <div className="flex rounded-full border border-white/20 bg-white/10 p-1">
               <button
                 onClick={() => setLanguage("en")}
-                className={`rounded-full px-4 py-2 text-xs font-semibold ${
+                className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold leading-[1.9] ${
                   language === "en"
                     ? "bg-white text-slate-900"
                     : "text-white/80"
@@ -278,7 +280,7 @@ export default function AboutPage() {
               </button>
               <button
                 onClick={() => setLanguage("my")}
-                className={`rounded-full px-4 py-2 text-xs font-semibold leading-[2] ${
+                className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold leading-[1.9] ${
                   language === "my"
                     ? "bg-white text-slate-900"
                     : "text-white/80"
@@ -289,14 +291,27 @@ export default function AboutPage() {
             </div>
           </div>
 
-          <h1 className="max-w-3xl text-3xl font-bold leading-[1.6] sm:text-4xl lg:text-5xl">
+          <h1 className="w-full max-w-none text-3xl font-bold leading-[1.9] sm:text-4xl sm:leading-[1.9] lg:text-5xl">
             {content.heroTitle}
-            <span className="block bg-gradient-to-r from-blue-300 to-cyan-200 bg-clip-text text-transparent">
-              {content.heroHighlight}
+            <span
+              className={`block bg-gradient-to-r from-blue-300 to-cyan-200 bg-clip-text text-transparent ${
+                language === "my"
+                  ? "w-full whitespace-nowrap text-[clamp(10px,2.6vw,42px)] leading-[1.9]"
+                  : "text-3xl sm:text-4xl lg:text-5xl"
+              }`}
+            >
+              {language === "my" && content.heroHighlight.endsWith("ပါတယ်") ? (
+                <>
+                  {content.heroHighlight.slice(0, -"ပါတယ်".length)}
+                  <span className="whitespace-nowrap">ပါတယ်</span>
+                </>
+              ) : (
+                content.heroHighlight
+              )}
             </span>
           </h1>
 
-          <p className="mt-4 max-w-2xl text-sm leading-[2.1] text-slate-300 sm:text-base">
+          <p className="mt-4 max-w-2xl text-sm leading-[2.3] text-slate-300 sm:text-base">
             {content.heroDescription}
           </p>
 
@@ -320,7 +335,7 @@ export default function AboutPage() {
             <p className="mb-2 text-xs font-bold tracking-[0.18em] text-blue-600 dark:text-blue-400">
               {content.whyLabel}
             </p>
-            <h2 className="text-2xl font-bold leading-[1.7] sm:text-3xl">
+            <h2 className="text-2xl font-bold leading-[2] sm:text-3xl">
               {content.whyTitle}
             </h2>
             <p className="mt-3 text-sm leading-[2.1] text-slate-600 dark:text-slate-300">
@@ -387,10 +402,10 @@ export default function AboutPage() {
                       <Icon size={23} />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold leading-[1.8] text-slate-900 dark:text-white">
+                      <h3 className="text-sm font-bold leading-[2] text-slate-900 dark:text-white">
                         {feature.title[language]}
                       </h3>
-                      <p className="text-[11px] leading-[1.9] text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] leading-[2.1] text-slate-500 dark:text-slate-400">
                         {feature.subtitle[language]}
                       </p>
                     </div>
@@ -415,7 +430,7 @@ export default function AboutPage() {
                           className={`mt-1 shrink-0 ${style.check}`}
                           strokeWidth={2.5}
                         />
-                        <p className="text-xs leading-[2] text-slate-600 dark:text-slate-300">
+                        <p className="text-xs leading-[2.2] text-slate-600 dark:text-slate-300">
                           {point}
                         </p>
                       </div>
@@ -448,10 +463,10 @@ export default function AboutPage() {
               <p className="text-xs font-bold tracking-wider text-cyan-300">
                 {content.privacyLabel}
               </p>
-              <h2 className="mt-2 text-xl font-bold leading-[1.7]">
+              <h2 className="mt-2 text-xl font-bold leading-[2]">
                 {content.privacyTitle}
               </h2>
-              <p className="mt-2 text-sm leading-[2.1] text-slate-300">
+              <p className="mt-2 text-sm leading-[2.3] text-slate-300">
                 {content.privacyDescription}
               </p>
             </div>

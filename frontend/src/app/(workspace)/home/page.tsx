@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Bell,
   Building2,
+  ContactRound,
   Fingerprint,
   ScanFace,
   ShieldAlert,
@@ -172,7 +173,7 @@ export default function HomePage() {
           }
           icon={
             isAdmin
-              ? <Fingerprint size={18} />
+              ? <ContactRound size={18} />
               : <ScanFace size={18} />
           }
           onClick={isAdmin ? onNavigateUsers : onNavigateFace}

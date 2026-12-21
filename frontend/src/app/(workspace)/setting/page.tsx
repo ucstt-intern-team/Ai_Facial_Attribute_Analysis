@@ -394,12 +394,12 @@ export default function SettingsPage() {
   const [activeWorkflow, setActiveWorkflow] = useState(0);
 
   return (
-    <main className="min-h-screen bg-[#f5f7fb] px-4 py-6 text-slate-900 dark:bg-[#080e1a] dark:text-white sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl space-y-8">
+    <main className="w-full min-w-0 overflow-x-hidden bg-transparent px-3 py-4 text-slate-900 dark:bg-transparent dark:text-white min-[480px]:px-4 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-6 sm:space-y-8">
 
         {/* PAGE HEADER */}
 
-        <section className="relative overflow-hidden rounded-[24px] border border-[#1b3552] bg-[#0B1B2E] p-6 text-white shadow-lg sm:p-8">
+        <section className="relative min-w-0 overflow-hidden rounded-[24px] border border-[#1b3552] bg-[#0B1B2E] p-6 text-white shadow-lg sm:p-8">
           <div className="absolute -right-10 -top-10 size-48 rounded-full bg-blue-500/15 blur-3xl" />
 
           <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -427,7 +427,7 @@ export default function SettingsPage() {
 
         {/* STATISTICS */}
 
-        <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <section className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
           {[
             {
               label: "Technologies",
@@ -492,7 +492,7 @@ export default function SettingsPage() {
         {/* SYSTEM EXPLORER */}
 
         <section>
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
             <div>
               <h2 className="text-xl font-bold sm:text-2xl">
                 System Explorer
@@ -502,10 +502,10 @@ export default function SettingsPage() {
               </p>
             </div>
 
-            <div className="flex rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-auto sm:p-1.5 dark:border-slate-800 dark:bg-slate-900">
               <button
                 onClick={() => setActiveTab("models")}
-                className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition ${
+                className={`flex items-center gap-2 rounded-lg px-2 py-3 text-[11px] font-semibold transition sm:px-4 sm:py-2.5 sm:text-xs ${
                   activeTab === "models"
                     ? "bg-blue-600 text-white shadow-sm"
                     : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -517,7 +517,7 @@ export default function SettingsPage() {
 
               <button
                 onClick={() => setActiveTab("workflow")}
-                className={`flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition ${
+                className={`flex items-center gap-2 rounded-lg px-2 py-3 text-[11px] font-semibold transition sm:px-4 sm:py-2.5 sm:text-xs ${
                   activeTab === "workflow"
                     ? "bg-blue-600 text-white shadow-sm"
                     : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -536,7 +536,7 @@ export default function SettingsPage() {
 
         {activeTab === "models" && (
           <section className="space-y-6">
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
               <div>
                 <div className="flex items-center gap-2">
                   <Layers3 size={20} className="text-blue-500" />
@@ -556,14 +556,14 @@ export default function SettingsPage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:grid-cols-3 xl:gap-6">
+            <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3 xl:gap-6">
               {modelDetails.map((model, index) => {
                 const Icon = model.icon;
 
                 return (
                   <article
                     key={model.name}
-                    className="group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_8px_30px_-18px_rgba(15,23,42,0.22)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_20px_45px_-22px_rgba(37,99,235,0.28)] dark:border-slate-800 dark:bg-slate-900"
+                    className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-[0_8px_30px_-18px_rgba(15,23,42,0.22)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-[0_20px_45px_-22px_rgba(37,99,235,0.28)] dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div className={`h-1 bg-gradient-to-r ${model.gradient}`} />
 
@@ -642,7 +642,7 @@ export default function SettingsPage() {
 
               return (
                 <div
-                  className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+                  className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-2 backdrop-blur-sm sm:p-4"
                   onClick={() => setSelectedModel(null)}
                 >
                   <div
@@ -650,11 +650,11 @@ export default function SettingsPage() {
                     aria-modal="true"
                     aria-labelledby="model-modal-title"
                     onClick={(e) => e.stopPropagation()}
-                    className="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    className="relative my-auto max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:rounded-3xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   >
                     <div className={`h-1.5 bg-gradient-to-r ${model.gradient}`} />
 
-                    <div className="p-6 sm:p-8">
+                    <div className="p-4 sm:p-6 md:p-8">
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex items-center gap-4">
                           <div className={`flex size-14 items-center justify-center rounded-2xl ${model.iconBg}`}>
@@ -771,7 +771,7 @@ export default function SettingsPage() {
 
             {/* MINIMAL WORKFLOW HERO */}
 
-            <div className="relative overflow-hidden rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <div className="relative min-w-0 overflow-hidden rounded-[24px] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
               <div className="absolute -right-10 -top-10 size-48 rounded-full bg-blue-100/60 blur-3xl dark:bg-blue-500/10" />
 
               <div className="relative z-10">
@@ -835,7 +835,7 @@ export default function SettingsPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4">
                 {workflowDetails.map((workflow, index) => {
                   const Icon = workflow.icon;
                   const style = colorMap[workflow.color as keyof typeof colorMap];
@@ -905,7 +905,7 @@ export default function SettingsPage() {
 
                   {/* WORKFLOW HEADER */}
 
-                  <div className="border-b border-slate-100 p-6 dark:border-slate-800 sm:p-8">
+                  <div className="border-b border-slate-100 p-4 dark:border-slate-800 sm:p-6 md:p-8">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-4">
                         <div className={`flex size-14 shrink-0 items-center justify-center rounded-2xl ${style.icon}`}>
@@ -936,7 +936,7 @@ export default function SettingsPage() {
 
                   {/* PROCESSING TIMELINE */}
 
-                  <div className="p-5 sm:p-8">
+                  <div className="p-4 sm:p-6 md:p-8">
                     <div className="mb-7 flex items-center justify-between">
                       <div>
                         <h4 className="text-base font-bold">
@@ -999,7 +999,7 @@ export default function SettingsPage() {
 
                     {/* INPUT / PROCESSING / OUTPUT */}
 
-                    <div className="mt-8 grid gap-4 md:grid-cols-3">
+                    <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
                       <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-5 dark:border-blue-900/40 dark:bg-blue-950/20">
                         <div className="flex size-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
                           <Eye size={21} />
@@ -1049,7 +1049,7 @@ export default function SettingsPage() {
 
             {/* TECHNOLOGY EXPLANATION */}
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="rounded-[22px] border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center gap-3">
                   <div className="flex size-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500">

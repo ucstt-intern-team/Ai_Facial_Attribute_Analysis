@@ -2183,8 +2183,7 @@ def benchmark_identity_models(
         "success": True,
         "benchmark_type": "identity",
         "pair_count": len(labels),
-        "image_count": len(crops),
-        "configuration": {
+        "image_count": len(crops),        "configuration": {
             "active_login_models": settings["embedding_models"],
             "facenet512_threshold": settings["facenet512_threshold"],
             "arcface_threshold": settings["arcface_threshold"],
