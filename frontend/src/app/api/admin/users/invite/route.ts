@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { EMAIL_PATTERN } from "@/lib/auth-validation";
-import { getAppOrigin } from "@/lib/app-origin";
+// import { getAppOrigin } from "@/lib/app-origin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";

@@ -388,7 +388,7 @@ type TabName = "models" | "workflow";
    SETTINGS PAGE
 ========================================== */
 
-export default function SettingsPage() {
+export default function InformationRetrievalPage() {
   const [activeTab, setActiveTab] = useState<TabName>("models");
   const [selectedModel, setSelectedModel] = useState<number | null>(null);
   const [activeWorkflow, setActiveWorkflow] = useState(0);
@@ -410,7 +410,7 @@ export default function SettingsPage() {
               </div>
 
               <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
-                System Overview
+                Information retrieval
               </h1>
 
               <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">

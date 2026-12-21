@@ -40,7 +40,7 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "video-search", label: "Video Search", icon: SearchIcon},
   { id: "face", label: "Face enrollment", icon: ScanFace },
   { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "setting", label: "Setting", icon: SettingsIcon },
+  { id: "setting", label: "Information retrieval", icon: SettingsIcon },
   { id: "about", label: "About us", icon: Info },
 ];
 
@@ -117,7 +117,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
                 ? "Face matching"
               :activeTab === "about"
               ? "About us"
-              : "Settings";
+              : "Information retrieval";
   const PageIcon = displayedNavItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
 
   return (
