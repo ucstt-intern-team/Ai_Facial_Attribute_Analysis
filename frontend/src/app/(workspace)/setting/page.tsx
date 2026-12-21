@@ -394,99 +394,97 @@ export default function SettingsPage() {
   const [activeWorkflow, setActiveWorkflow] = useState(0);
 
   return (
-    <main className="w-full min-w-0 overflow-x-hidden bg-transparent px-3 py-4 text-slate-900 dark:bg-transparent dark:text-white min-[480px]:px-4 sm:px-6 sm:py-6 lg:px-8">
-      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-6 sm:space-y-8">
+    <main className="relative flex min-h-full w-full min-w-0 flex-1 flex-col overflow-x-clip bg-transparent px-3 py-4 text-slate-900 dark:bg-transparent dark:text-white min-[480px]:px-4 sm:px-6 sm:py-6 lg:px-8">
+      <div className="mx-auto w-full min-w-0 max-w-7xl space-y-5 sm:space-y-8">
 
         {/* PAGE HEADER */}
 
-        <section className="relative min-w-0 overflow-hidden rounded-[24px] border border-[#1b3552] bg-[#0B1B2E] p-6 text-white shadow-lg sm:p-8">
+        <section aria-labelledby="settings-page-title" className="relative isolate block w-full min-w-0 overflow-hidden rounded-[24px] border border-[#1b3552] bg-[#0B1B2E] p-4 text-white shadow-lg min-[480px]:p-5 sm:p-8">
           <div className="absolute -right-10 -top-10 size-48 rounded-full bg-blue-500/15 blur-3xl" />
 
-          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[10px] font-bold tracking-widest text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
+          <div className="relative z-10 flex w-full min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+            <div className="w-full min-w-0">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[10px] font-bold tracking-widest text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
                 <Sparkles size={14} />
                 FACEBRIDGE AI TECHNOLOGY
               </div>
 
-              <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
+              <h1 id="settings-page-title" className="mt-3 break-words text-2xl font-bold leading-tight tracking-tight min-[480px]:text-3xl sm:mt-4 sm:text-4xl">
                 System Overview
               </h1>
 
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
+              <p className="mt-3 w-full max-w-2xl text-xs leading-6 text-slate-300 min-[480px]:text-sm sm:leading-7">
                 Explore the AI technologies and processing workflows
                 behind the FaceBridge facial recognition system.
               </p>
             </div>
 
-            <div className="hidden size-20 shrink-0 items-center justify-center rounded-3xl border border-blue-400/20 bg-blue-500/10 text-blue-300 sm:flex">
+            <div aria-hidden="true" className="hidden size-16 shrink-0 items-center justify-center rounded-3xl border border-blue-400/20 bg-blue-500/10 text-blue-300 md:flex lg:size-20">
               <BrainCircuit size={40} strokeWidth={1.5} />
             </div>
           </div>
-        </section>
 
-        {/* STATISTICS */}
+          {/* COMPACT STATISTICS UNDER THE PAGE TITLE */}
+          <div className="relative z-10 mt-5 grid w-full min-w-0 grid-cols-2 gap-2 sm:mt-6 sm:gap-3 xl:grid-cols-4">
+            {[
+              {
+                label: "Technologies",
+                value: "06",
+                description: "Models & CV tools",
+                icon: BrainCircuit,
+                color: "text-blue-300",
+                bg: "bg-blue-400/10",
+              },
+              {
+                label: "Main Functions",
+                value: "04",
+                description: "Core workflows",
+                icon: Workflow,
+                color: "text-purple-300",
+                bg: "bg-purple-400/10",
+              },
+              {
+                label: "Embedding Size",
+                value: "512-D",
+                description: "FaceNet512 / ArcFace",
+                icon: Database,
+                color: "text-emerald-300",
+                bg: "bg-emerald-400/10",
+              },
+              {
+                label: "Capture Poses",
+                value: "05",
+                description: "Guided enrollment",
+                icon: Eye,
+                color: "text-orange-300",
+                bg: "bg-orange-400/10",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
 
-        <section className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-          {[
-            {
-              label: "Technologies",
-              value: "06",
-              description: "Models, frameworks and CV tools",
-              icon: BrainCircuit,
-              color: "text-blue-500",
-              bg: "bg-blue-500/10",
-            },
-            {
-              label: "Main Functions",
-              value: "04",
-              description: "Core workflows",
-              icon: Workflow,
-              color: "text-purple-500",
-              bg: "bg-purple-500/10",
-            },
-            {
-              label: "Embedding Size",
-              value: "512-D",
-              description: "FaceNet512 / ArcFace",
-              icon: Database,
-              color: "text-emerald-500",
-              bg: "bg-emerald-500/10",
-            },
-            {
-              label: "Capture Poses",
-              value: "05",
-              description: "Guided enrollment",
-              icon: Eye,
-              color: "text-orange-500",
-              bg: "bg-orange-500/10",
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <div
-                key={item.label}
-                className="rounded-[20px] border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div className={`flex size-11 items-center justify-center rounded-xl ${item.bg}`}>
-                  <Icon size={22} className={item.color} />
+              return (
+                <div
+                  key={item.label}
+                  className="flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.06] px-2.5 py-2.5 backdrop-blur-sm sm:gap-3 sm:px-3 sm:py-3"
+                >
+                  <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${item.bg}`}>
+                    <Icon size={16} className={item.color} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-base font-bold leading-tight text-white sm:text-lg">
+                      {item.value}
+                    </p>
+                    <p className="truncate text-[10px] font-semibold text-slate-200 sm:text-[11px]">
+                      {item.label}
+                    </p>
+                    <p className="hidden truncate text-[9px] text-slate-400 min-[480px]:block">
+                      {item.description}
+                    </p>
+                  </div>
                 </div>
-
-                <h3 className="mt-4 text-2xl font-bold">
-                  {item.value}
-                </h3>
-
-                <p className="mt-1 text-sm font-semibold">
-                  {item.label}
-                </p>
-
-                <p className="mt-1 text-xs text-slate-400">
-                  {item.description}
-                </p>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </section>
 
         {/* SYSTEM EXPLORER */}
@@ -502,7 +500,7 @@ export default function SettingsPage() {
               </p>
             </div>
 
-            <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-auto sm:p-1.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="grid w-full min-w-0 grid-cols-2 rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-auto sm:p-1.5 dark:border-slate-800 dark:bg-slate-900">
               <button
                 onClick={() => setActiveTab("models")}
                 className={`flex items-center gap-2 rounded-lg px-2 py-3 text-[11px] font-semibold transition sm:px-4 sm:py-2.5 sm:text-xs ${
@@ -578,15 +576,14 @@ export default function SettingsPage() {
                             <h3 className="text-base font-bold">
                               {model.name}
                             </h3>
+                            <span className="mt-1.5 inline-flex max-w-full rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {model.dimension}
+                            </span>
                             <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
                               {model.category}
                             </p>
                           </div>
                         </div>
-
-                        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1.5 text-[9px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {model.dimension}
-                        </span>
                       </div>
 
                       <div className="mt-4">
