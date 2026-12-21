@@ -18,7 +18,6 @@ import cv2
 import mediapipe as mp
 import numpy as np
 from deepface import DeepFace
-from deepface.modules.verification import find_threshold as deepface_find_threshold
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -37,10 +36,6 @@ load_dotenv(REPOSITORY_ROOT / "frontend" / ".env", override=False)
 load_dotenv(REPOSITORY_ROOT / "frontend" / ".env.local", override=False)
 
 FACE_MODELS = ("Facenet512", "ArcFace")
-DEEPFACE_BENCHMARK_MODELS = (
-    "VGG-Face", "Facenet", "Facenet512", "ArcFace", "OpenFace",
-    "DeepFace", "DeepID", "Dlib", "SFace", "GhostFaceNet",
-)
 PROFILE_MODEL = "FaceMeshAlign+FaceMeshBlink+Facenet512+ArcFace-v3"
 EXPECTED_POSES = ["forward", "left", "right", "up", "down"]
 FORWARD_SAMPLE_COUNT = 3
@@ -51,9 +46,6 @@ MAX_VIDEO_SEARCH_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_VIDEO_SEARCH_BYTES = 100 * 1024 * 1024
 MAX_VIDEO_SEARCH_SECONDS = 120
 VIDEO_SEARCH_SAMPLE_INTERVAL_SECONDS = 1.0
-MAX_BENCHMARK_UPLOAD_BYTES = 24 * 1024 * 1024
-MAX_RECOGNITION_BENCHMARK_IMAGES = 8
-MAX_IDENTITY_BENCHMARK_PAIRS = 8
 CHALLENGE_TTL_SECONDS = 120
 
 
@@ -88,7 +80,6 @@ FACE_SETTING_DEFAULTS: dict[str, Any] = {
     "facenet512_threshold": FACE_MATCH_THRESHOLDS["Facenet512"],
     "arcface_threshold": FACE_MATCH_THRESHOLDS["ArcFace"],
 }
-FACE_SETTINGS_CACHE_SECONDS = 10
 
 bearer_scheme = HTTPBearer(auto_error=False)
 app = FastAPI(title="DeepFaces Face Service", version="2.0.0")
@@ -98,9 +89,6 @@ face_challenges: dict[str, dict[str, Any]] = {}
 attempt_lock = threading.Lock()
 attempts_by_key: dict[str, list[float]] = {}
 logger = logging.getLogger("deepfaces.face_auth")
-face_settings_cache: dict[str, Any] | None = None
-face_settings_cache_expires_at = 0.0
-face_settings_lock = threading.Lock()
 
 
 class FaceChallengeRequest(BaseModel):
@@ -121,67 +109,9 @@ def get_supabase_admin() -> Client:
     return supabase_admin
 
 
-def get_face_settings(force_refresh: bool = False) -> dict[str, Any]:
-    global face_settings_cache, face_settings_cache_expires_at
-    now = time.monotonic()
-    with face_settings_lock:
-        if not force_refresh and face_settings_cache and face_settings_cache_expires_at > now:
-            return {**face_settings_cache, "embedding_models": list(face_settings_cache["embedding_models"])}
-
-    settings = {**FACE_SETTING_DEFAULTS, "embedding_models": list(FACE_MODELS)}
-    try:
-        response = (
-            get_supabase_admin()
-            .table("face_system_settings")
-            .select("*")
-            .eq("id", True)
-            .maybe_single()
-            .execute()
-        )
-        row = response.data or {}
-        settings.update({key: row[key] for key in FACE_SETTING_DEFAULTS if key in row})
-        models = settings.get("embedding_models")
-        if not isinstance(models, list) or not models or any(model not in FACE_MODELS for model in models):
-            raise ValueError("Invalid embedding model settings")
-        selected_models = set(models)
-        settings["embedding_models"] = [model for model in FACE_MODELS if model in selected_models]
-        for key in ("facenet512_threshold", "arcface_threshold"):
-            value = float(settings[key])
-            if not math.isfinite(value) or value <= 0 or value > 1.5:
-                raise ValueError(f"Invalid {key} setting")
-            settings[key] = value
-        for key in ("recognition_min_face_confidence", "landmark_detection_confidence"):
-            value = float(settings[key])
-            if not math.isfinite(value) or value < 0 or value > 1:
-                raise ValueError(f"Invalid {key} setting")
-            settings[key] = value
-        for key in ("blink_min_open_ratio", "blink_open_ratio_multiplier", "blink_closed_ratio_multiplier"):
-            value = float(settings[key])
-            if not math.isfinite(value) or value <= 0 or value > 1:
-                raise ValueError(f"Invalid {key} setting")
-            settings[key] = value
-        if settings["blink_closed_ratio_multiplier"] >= settings["blink_open_ratio_multiplier"]:
-            raise ValueError("The closed-eye ratio must be lower than the open-eye ratio")
-        if settings["recognition_detector_backend"] not in {"ensemble", "retinaface", "mediapipe", "opencv"}:
-            raise ValueError("Invalid recognition detector backend setting")
-        if not (0 <= int(settings["quality_fair_min"]) < int(settings["quality_good_min"]) <= 100):
-            raise ValueError("Invalid face-quality thresholds")
-        for key in ("forward_yaw_tolerance", "forward_pitch_tolerance", "side_yaw_min", "vertical_pitch_min"):
-            value = float(settings[key])
-            if not math.isfinite(value) or value <= 0 or value > 0.5:
-                raise ValueError(f"Invalid {key} setting")
-            settings[key] = value
-    except Exception as error:
-        logger.warning("Could not load face settings; using the last valid/default configuration: %s", error)
-        with face_settings_lock:
-            if face_settings_cache:
-                return {**face_settings_cache, "embedding_models": list(face_settings_cache["embedding_models"])}
-        settings = {**FACE_SETTING_DEFAULTS, "embedding_models": list(FACE_MODELS)}
-
-    with face_settings_lock:
-        face_settings_cache = settings
-        face_settings_cache_expires_at = now + FACE_SETTINGS_CACHE_SECONDS
-    return {**settings, "embedding_models": list(settings["embedding_models"])}
+def get_face_settings() -> dict[str, Any]:
+    # Runtime values are kept with the face service configuration.
+    return {**FACE_SETTING_DEFAULTS, "embedding_models": list(FACE_MODELS)}
 
 
 def profile_model_for(model_names: list[str]) -> str:
@@ -189,53 +119,6 @@ def profile_model_for(model_names: list[str]) -> str:
     if canonical_models == FACE_MODELS:
         return PROFILE_MODEL
     return f"FaceMeshAlign+FaceMeshBlink+{'+'.join(canonical_models)}-v4"
-
-
-def require_benchmark_key(benchmark_key: str | None) -> None:
-    expected_key = os.getenv("FACE_BENCHMARK_API_KEY")
-    if not expected_key:
-        raise HTTPException(status_code=503, detail="The model benchmark service is not configured.")
-    if not benchmark_key or not secrets.compare_digest(benchmark_key, expected_key):
-        raise HTTPException(status_code=401, detail="Not authorized to run model benchmarks.")
-
-
-def parse_benchmark_list(raw_value: str, label: str) -> list[Any]:
-    try:
-        value = json.loads(raw_value)
-    except (json.JSONDecodeError, TypeError) as error:
-        raise HTTPException(status_code=400, detail=f"The {label} list is invalid.") from error
-    if not isinstance(value, list):
-        raise HTTPException(status_code=400, detail=f"The {label} list is invalid.")
-    return value
-
-
-def decode_benchmark_upload(upload: UploadFile, total_bytes: int) -> tuple[np.ndarray, int]:
-    """Decode a benchmark sample without applying live-camera frame rules.
-
-    Benchmark inputs are uploaded test photos, not camera/liveness frames.
-    Keep their validation isolated so changing benchmark behavior cannot
-    change the runtime face-recognition camera pipeline.
-    """
-    if upload.content_type not in {"image/jpeg", "image/png", "image/webp"}:
-        raise HTTPException(status_code=415, detail="Benchmark images must be JPEG, PNG, or WebP.")
-
-    raw_image = upload.file.read(MAX_IMAGE_BYTES + 1)
-    if not raw_image or len(raw_image) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=413, detail="Each benchmark image must be no larger than 6 MB.")
-
-    next_total = total_bytes + len(raw_image)
-    if next_total > MAX_BENCHMARK_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="The benchmark upload must be no larger than 24 MB total.")
-
-    image = cv2.imdecode(np.frombuffer(raw_image, dtype=np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
-        raise HTTPException(status_code=400, detail="A benchmark image could not be decoded. Use a valid JPEG, PNG, or WebP file.")
-
-    height, width = image.shape[:2]
-    if width < 64 or height < 64 or width > 4096 or height > 4096:
-        raise HTTPException(status_code=422, detail="Benchmark images must be between 64×64 and 4096×4096 pixels.")
-
-    return image, next_total
 
 
 def enforce_rate_limit(key: str, limit: int) -> None:
@@ -1986,211 +1869,3 @@ async def analyze_emotion(
             status_code=500,
             detail="Face analysis failed. Check the backend logs.",
         ) from error
-
-@app.post("/benchmark/recognition")
-def benchmark_recognition_models(
-    images: list[UploadFile] = File(...),
-    expected_face_counts: str = Form(...),
-    detector_backends: str = Form(...),
-    benchmark_key: str | None = Header(default=None, alias="X-Benchmark-Key"),
-) -> dict[str, Any]:
-    """Compare recognition detectors against admin-supplied face-count labels."""
-    require_benchmark_key(benchmark_key)
-    expected_counts = parse_benchmark_list(expected_face_counts, "expected face count")
-    backends = parse_benchmark_list(detector_backends, "detector")
-    supported_backends = {"ensemble", "retinaface", "mediapipe", "opencv"}
-    if not 1 <= len(images) <= MAX_RECOGNITION_BENCHMARK_IMAGES:
-        raise HTTPException(status_code=400, detail=f"Choose between 1 and {MAX_RECOGNITION_BENCHMARK_IMAGES} recognition images.")
-    if len(expected_counts) != len(images) or any(type(count) is not int or count < 0 or count > 50 for count in expected_counts):
-        raise HTTPException(status_code=400, detail="Provide one whole-number expected face count (0–50) for every image.")
-    if len(backends) < 2 or len(backends) > len(supported_backends) or any(not isinstance(backend, str) or backend not in supported_backends for backend in backends):
-        raise HTTPException(status_code=400, detail="Select at least two supported detector models to compare.")
-    if len(set(backends)) != len(backends):
-        raise HTTPException(status_code=400, detail="Select each detector model only once.")
-
-    total_bytes = 0
-    decoded_images: list[np.ndarray] = []
-    for index, upload in enumerate(images, start=1):
-        try:
-            image, total_bytes = decode_benchmark_upload(upload, total_bytes)
-        except HTTPException as error:
-            raise HTTPException(status_code=error.status_code, detail=f"Image {index}: {error.detail}") from error
-        decoded_images.append(image)
-
-    base_settings = get_face_settings(force_refresh=True)
-    results: list[dict[str, Any]] = []
-    benchmark_started = time.perf_counter()
-    for backend in backends:
-        model_settings = {**base_settings, "recognition_detector_backend": backend}
-        warmup_started = time.perf_counter()
-        _detect_faces_with_multi_pass(decoded_images[0], model_settings)
-        warmup_ms = (time.perf_counter() - warmup_started) * 1000
-
-        per_image: list[dict[str, int]] = []
-        elapsed_ms = 0.0
-        for image, expected in zip(decoded_images, expected_counts, strict=True):
-            started = time.perf_counter()
-            detected_count = len(_detect_faces_with_multi_pass(image, model_settings))
-            elapsed_ms += (time.perf_counter() - started) * 1000
-            per_image.append({"expected_faces": expected, "detected_faces": detected_count})
-
-        exact_matches = sum(item["expected_faces"] == item["detected_faces"] for item in per_image)
-        mean_absolute_error = sum(abs(item["expected_faces"] - item["detected_faces"]) for item in per_image) / len(per_image)
-        results.append({
-            "model": backend,
-            "sample_count": len(per_image),
-            "face_count_accuracy_pct": round(exact_matches / len(per_image) * 100, 2),
-            "mean_absolute_face_count_error": round(mean_absolute_error, 3),
-            "average_ms_per_image": round(elapsed_ms / len(per_image), 2),
-            "warmup_ms": round(warmup_ms, 2),
-            "image_results": per_image,
-        })
-
-    return {
-        "success": True,
-        "benchmark_type": "recognition",
-        "sample_count": len(decoded_images),
-        "configuration": {
-            "recognition_min_face_confidence": base_settings["recognition_min_face_confidence"],
-        },
-        "benchmark_total_ms": round((time.perf_counter() - benchmark_started) * 1000, 2),
-        "accuracy_definition": "Exact agreement with the admin-provided number of visible faces per image; this is count accuracy, not bounding-box precision/recall.",
-        "results": results,
-    }
-
-@app.post("/benchmark/identity")
-def benchmark_identity_models(
-    pair_images: list[UploadFile] = File(...),
-    pair_labels: str = Form(...),
-    embedding_models: str = Form(...),
-    benchmark_key: str | None = Header(default=None, alias="X-Benchmark-Key"),
-) -> dict[str, Any]:
-    """Compare identity embeddings on labeled same-person/different-person pairs."""
-    require_benchmark_key(benchmark_key)
-    labels = parse_benchmark_list(pair_labels, "identity pair")
-    models = parse_benchmark_list(embedding_models, "embedding model")
-    if not 2 <= len(labels) <= MAX_IDENTITY_BENCHMARK_PAIRS:
-        raise HTTPException(status_code=400, detail=f"Create between 2 and {MAX_IDENTITY_BENCHMARK_PAIRS} labeled identity pairs.")
-    if len(pair_images) != len(labels) * 2 or any(type(label) is not bool for label in labels):
-        raise HTTPException(status_code=400, detail="Each pair needs two images and a same-person/different-person label.")
-    if not any(labels) or all(labels):
-        raise HTTPException(status_code=400, detail="Include at least one same-person pair and one different-person pair.")
-    if not models or len(models) > 4 or any(not isinstance(model, str) or model not in DEEPFACE_BENCHMARK_MODELS for model in models) or len(set(models)) != len(models):
-        raise HTTPException(status_code=400, detail="Choose up to four supported DeepFace embedding models.")
-
-    total_bytes = 0
-    crops: list[np.ndarray] = []
-    preprocessing_started = time.perf_counter()
-    settings = get_face_settings(force_refresh=True)
-    for index, upload in enumerate(pair_images, start=1):
-        try:
-            image, total_bytes = decode_benchmark_upload(upload, total_bytes)
-            _, _, face_box, angle, _ = face_pose_features(
-                image,
-                "benchmark",
-                min_detection_confidence=settings["landmark_detection_confidence"],
-            )
-            crops.append(aligned_face_crop(image, face_box, angle))
-        except HTTPException as error:
-            raise HTTPException(status_code=error.status_code, detail=f"Pair image {index}: {error.detail}") from error
-    preprocessing_ms = (time.perf_counter() - preprocessing_started) * 1000
-
-    model_results: list[dict[str, Any]] = []
-    benchmark_started = time.perf_counter()
-    workspace_thresholds = {
-        "Facenet512": settings["facenet512_threshold"],
-        "ArcFace": settings["arcface_threshold"],
-    }
-    for model_name in models:
-        warmup_started = time.perf_counter()
-        try:
-            embeddings_for(crops[0], [model_name])
-        except HTTPException as error:
-            model_results.append({"model": model_name, "error": str(error.detail)})
-            continue
-        warmup_ms = (time.perf_counter() - warmup_started) * 1000
-
-        vectors: list[np.ndarray] = []
-        inference_ms = 0.0
-        try:
-            for crop in crops:
-                started = time.perf_counter()
-                vector = embeddings_for(crop, [model_name])[model_name]
-                inference_ms += (time.perf_counter() - started) * 1000
-                vectors.append(vector)
-        except HTTPException as error:
-            model_results.append({"model": model_name, "error": str(error.detail)})
-            continue
-
-        production_supported = model_name in FACE_MODELS
-        threshold = float(
-            workspace_thresholds[model_name]
-            if production_supported
-            else deepface_find_threshold(model_name, "euclidean_l2")
-        )
-        true_positive = true_negative = false_positive = false_negative = 0
-        pair_results: list[dict[str, Any]] = []
-        same_distances: list[float] = []
-        different_distances: list[float] = []
-        for index, is_same_person in enumerate(labels):
-            distance = float(np.linalg.norm(vectors[index * 2] - vectors[index * 2 + 1]))
-            predicted_same = distance <= threshold
-            if is_same_person:
-                same_distances.append(distance)
-                if predicted_same:
-                    true_positive += 1
-                else:
-                    false_negative += 1
-            else:
-                different_distances.append(distance)
-                if predicted_same:
-                    false_positive += 1
-                else:
-                    true_negative += 1
-            pair_results.append({
-                "pair_number": index + 1,
-                "expected_same_person": is_same_person,
-                "predicted_same_person": predicted_same,
-                "distance": round(distance, 5),
-            })
-
-        total_pairs = len(labels)
-        precision_denominator = true_positive + false_positive
-        model_results.append({
-            "model": model_name,
-            "threshold": round(threshold, 5),
-            "threshold_source": "Current workspace setting" if production_supported else "DeepFace tuned default",
-            "production_supported": production_supported,
-            "active_for_login": model_name in settings["embedding_models"],
-            "distance_metric": "L2 distance between normalized embeddings",
-            "pair_count": total_pairs,
-            "accuracy_pct": round((true_positive + true_negative) / total_pairs * 100, 2),
-            "precision_pct": round(true_positive / precision_denominator * 100, 2) if precision_denominator else None,
-            "recall_pct": round(true_positive / (true_positive + false_negative) * 100, 2) if true_positive + false_negative else None,
-            "false_accept_rate_pct": round(false_positive / (false_positive + true_negative) * 100, 2) if false_positive + true_negative else None,
-            "false_reject_rate_pct": round(false_negative / (false_negative + true_positive) * 100, 2) if false_negative + true_positive else None,
-            "average_ms_per_image": round(inference_ms / len(crops), 2),
-            "warmup_ms": round(warmup_ms, 2),
-            "average_same_pair_distance": round(sum(same_distances) / len(same_distances), 5) if same_distances else None,
-            "average_different_pair_distance": round(sum(different_distances) / len(different_distances), 5) if different_distances else None,
-            "pair_results": pair_results,
-        })
-
-    if not any("accuracy_pct" in result for result in model_results):
-        raise HTTPException(status_code=503, detail="None of the selected face models could run. Check that their model weights are available to the Python service.")
-
-    return {
-        "success": True,
-        "benchmark_type": "identity",
-        "pair_count": len(labels),
-        "image_count": len(crops),        "configuration": {
-            "active_login_models": settings["embedding_models"],
-            "facenet512_threshold": settings["facenet512_threshold"],
-            "arcface_threshold": settings["arcface_threshold"],
-            "landmark_detection_confidence": settings["landmark_detection_confidence"],
-        },
-        "preprocessing_ms": round(preprocessing_ms, 2),
-        "benchmark_total_ms": round((time.perf_counter() - benchmark_started) * 1000 + preprocessing_ms, 2),
-        "accuracy_definition": "Same/different identity predictions evaluated against the admin-provided pair labels using the current workspace distance thresholds.",
-        "results": model_results,
-    }

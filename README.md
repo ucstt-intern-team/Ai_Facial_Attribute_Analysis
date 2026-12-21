@@ -47,7 +47,7 @@ Workspace page code is kept beside its route under `frontend/src/app/(workspace)
 ## Update the Supabase database
 
 1. Open **Supabase → SQL Editor** for your project.
-2. Run [`backend/supabase/setup.sql`](./backend/supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, face model settings, benchmark summary history, the signup trigger, and role-aware RLS policies.
+2. Run [`backend/supabase/setup.sql`](./backend/supabase/setup.sql). It adds the Auth UUID link, roles, face enrollment timestamp, `face_profiles`, the signup trigger, and role-aware RLS policies.
 3. In **Authentication → URL Configuration → Redirect URLs**, allow `http://localhost:3000/**` or your local URL pattern.
 4. Create an account at `/register`. If email confirmation is enabled, confirm the address and return to the enrollment page.
 5. Promote your own account to `admin` with the SQL above. Do not make every new signup an admin.
@@ -61,7 +61,6 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-or-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-server-only-service-role-key
 FACE_SERVICE_URL=http://127.0.0.1:8001
-FACE_BENCHMARK_API_KEY=replace-with-a-long-random-secret
 FACE_MATCH_FACENET512_THRESHOLD=1.04
 FACE_MATCH_ARCFACE_THRESHOLD=1.13
 FACE_API_SECRET=replace-with-a-long-random-secret
@@ -69,9 +68,7 @@ FACE_API_SECRET=replace-with-a-long-random-secret
 APP_BASE_URL=http://localhost:3000
 ```
 
-The publishable key is used by the browser with RLS. The service role key is used by server-side Next.js routes and the Python service. Set `FACE_BENCHMARK_API_KEY` to the same long, private value for both services; it protects the internal benchmark endpoints. The threshold variables are fallback defaults for maximum L2 distance. Admins can manage the active models and thresholds in **Settings** after running the SQL setup. Changing the active enrollment models requires users to enroll again. Keep `APP_BASE_URL` as the local fallback. Invitation and recovery links use the request host, so opening the app through ngrok produces links for that ngrok host. `next.config.ts` permits `*.ngrok-free.dev` for development, so a rotating tunnel name does not require a code edit. In Supabase **Authentication → URL Configuration**, keep `http://localhost:3000/**` in Redirect URLs. For rotating development tunnels, add `https://*.ngrok-free.dev/**` once; an exact current tunnel URL can be used instead for a narrower allow-list. Keep the Site URL as the fallback and use exact URLs for a stable production site.
-
-The **Settings → Model performance benchmark** compares recognition detectors using images labeled with expected face counts, and compares DeepFace embedding models using labeled same-person/different-person pairs. FaceNet512 and ArcFace use the saved workspace thresholds; other available DeepFace encoders use DeepFace's pre-tuned thresholds and are benchmark candidates only. Model timing includes a separate warm-up measurement. Identity accuracy and false-accept/false-reject rates depend on the supplied test pairs and threshold; they are not a guarantee of real-world performance. Uploaded benchmark images are processed temporarily and are not persisted; only summary metrics are retained in Supabase.
+The publishable key is used by the browser with RLS. The service role key is used by server-side Next.js routes and the Python service. The Python service uses the defaults in `FACE_SETTING_DEFAULTS` in `backend/face_service/main.py`. The Information retrieval page describes the system and does not edit these values. The threshold environment variables configure maximum L2 distance. Existing installations can remove the retired tables with `backend/supabase/remove-unused-tables.sql` after deploying the updated service. This deletes saved benchmark history and the old settings row. Keep `APP_BASE_URL` as the local fallback. Invitation and recovery links use the request host, so opening the app through ngrok produces links for that ngrok host. `next.config.ts` permits `*.ngrok-free.dev` for development, so a rotating tunnel name does not require a code edit. In Supabase **Authentication → URL Configuration**, keep `http://localhost:3000/**` in Redirect URLs. For rotating development tunnels, add `https://*.ngrok-free.dev/**` once; an exact current tunnel URL can be used instead for a narrower allow-list. Keep the Site URL as the fallback and use exact URLs for a stable production site.
 
 ## Run locally on Windows
 
