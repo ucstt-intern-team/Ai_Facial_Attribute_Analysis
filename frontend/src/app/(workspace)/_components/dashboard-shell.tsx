@@ -46,10 +46,10 @@ const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
 
 const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
+  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "search", label: "Recognition", icon: PresentationIcon },
   { id: "video-search", label: "Video Search", icon: SearchIcon},
   { id: "face", label: "Face enrollment", icon: ScanFace },
-  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "about", label: "About us", icon: Info },
 ];

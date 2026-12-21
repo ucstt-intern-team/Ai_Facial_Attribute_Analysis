@@ -8,6 +8,7 @@ import {
   Building2,
   ContactRound,
   Fingerprint,
+  Presentation,
   ScanFace,
   ShieldAlert,
   Sparkles,
@@ -59,7 +60,7 @@ export default function HomePage() {
     <div className="space-y-6">
 
       {/* Dashboard Hero */}
-      <section className="relative isolate overflow-hidden rounded-[26px] border border-slate-200 bg-white text-slate-900 shadow-[0_24px_60px_-38px_rgba(12,27,45,0.18)] transition-colors dark:border-[#294463] dark:bg-[#10243a] dark:text-[#f4f7fb] dark:shadow-[0_24px_60px_-38px_rgba(12,27,45,0.7)]">
+      <section className="relative isolate overflow-hidden rounded-[26px] border border-[#294463] bg-[#10243a] text-[#f4f7fb] shadow-[0_24px_60px_-38px_rgba(12,27,45,0.7)] transition-colors">
 
         <div
           aria-hidden="true"
@@ -83,7 +84,7 @@ export default function HomePage() {
                 Dashboard
               </p>
 
-              <h2 className="mt-5 max-w-[620px] font-serif text-[36px] leading-[1.05] tracking-[-0.045em] text-slate-900 dark:text-white sm:text-[46px]">
+              <h2 className="mt-5 max-w-[620px] font-serif text-[36px] leading-[1.05] tracking-[-0.045em] text-white sm:text-[46px]">
                 Your workspace,
                 <br className="hidden sm:block" />
                 at a glance
@@ -477,7 +478,7 @@ function WorkspaceToolsPanel({
     {
       title: "Recognition",
       detail: "Detect faces in a camera capture or photo.",
-      icon: ScanFace,
+      icon: Presentation,
       tab: "search" as const,
     },
     {
@@ -491,14 +492,14 @@ function WorkspaceToolsPanel({
       detail: faceEnrolled
         ? "Review or update your face profile."
         : "Create a face profile for your account.",
-      icon: Fingerprint,
+      icon: ScanFace,
       tab: "face" as const,
     },
   ];
 
   return (
 
-    <div className="relative overflow-hidden rounded-[20px] border border-slate-200 bg-slate-50 p-5 transition-colors dark:border-white/10 dark:bg-[#0a1828]/70 sm:p-6">
+    <div className="relative overflow-hidden rounded-[20px] border border-[#294463] bg-[#0a1828] p-5 text-white transition-colors sm:p-6">
 
       <div
         aria-hidden="true"
@@ -518,11 +519,11 @@ function WorkspaceToolsPanel({
           Workspace tools
         </p>
 
-        <h3 className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
+        <h3 className="mt-2 text-lg font-semibold text-white">
           Start with a task
         </h3>
 
-        <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+        <p className="mt-1 text-xs leading-5 text-[#b8c8da]">
           Open a tool to manage or review your face profile.
         </p>
 
@@ -534,7 +535,7 @@ function WorkspaceToolsPanel({
               key={tab}
               type="button"
               onClick={() => onNavigate(tab)}
-              className="group flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-left transition hover:border-blue-300 hover:bg-blue-50/50 dark:border-white/10 dark:bg-white/[0.035] dark:hover:border-blue-300/30 dark:hover:bg-white/[0.08]"
+              className="group flex w-full items-center gap-3 rounded-xl border border-[#294463] bg-[#13243a] px-3 py-3 text-left transition hover:border-blue-400/50 hover:bg-[#1a304a]"
             >
 
               <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700 dark:bg-blue-300/10 dark:text-blue-200">
@@ -543,11 +544,11 @@ function WorkspaceToolsPanel({
 
               <span className="min-w-0 flex-1">
 
-                <span className="block text-xs font-semibold text-slate-900 dark:text-white">
+                <span className="block text-xs font-semibold text-white">
                   {title}
                 </span>
 
-                <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-slate-300">
+                <span className="mt-0.5 block text-[10px] leading-4 text-[#b8c8da]">
                   {detail}
                 </span>
 

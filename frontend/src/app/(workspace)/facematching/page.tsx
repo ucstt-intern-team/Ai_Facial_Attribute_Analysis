@@ -397,19 +397,19 @@ export default function FaceMatchingPage() {
 
   return (
     <section className="mx-auto max-w-[1320px] space-y-6">
-      <header className="rounded-3xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-slate-50 p-6 shadow-sm dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 sm:p-8">
+      <header className="rounded-3xl border border-[#29415f] bg-[#12263f] p-6 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#35516f] bg-[#1a3553] px-3 py-1.5 text-xs font-semibold text-[#bfdbfe]">
               <UserRoundSearch size={15} />
               Face comparison
             </span>
 
-            <h2 className="mt-4 text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-3xl">
+            <h2 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-3xl">
               Face matching
             </h2>
 
-            <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+            <p className="mt-2 text-sm leading-6 text-[#c3d2e3]">
               Compare a photo with your own enrolled face profile, or look
               for a face in a group photo using a separate reference image.
             </p>
@@ -417,12 +417,12 @@ export default function FaceMatchingPage() {
 
         </div>
 
-        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/80 p-4 text-blue-950 dark:border-blue-900/70 dark:bg-blue-950/30 dark:text-blue-100">
+        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[#29415f] bg-[#0d1d31] p-4 text-[#dbeafe]">
           <Info
-            size={18}
-            className="mt-0.5 shrink-0 text-blue-700 dark:text-blue-300"
+             size={18}
+              className="mt-0.5 shrink-0 text-[#8bbcff]"
           />
-          <p className="text-xs leading-5">
+          <p className="text-xs leading-5 text-[#dbeafe]">
             Similarity is a ranking score, not a probability or proof of
             identity. These comparisons do not run a liveness check.
             Uploaded and captured images are processed for the request and
