@@ -11,6 +11,7 @@ import {
 } from "date-fns";
 
 import {
+  AlertCircle,
   Bell,
   Building2,
   Check,
@@ -18,8 +19,13 @@ import {
   Clock3,
   Eye,
   LoaderCircle,
+  LogIn,
+  LogOut,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
+  UserMinus,
+  UserPlus,
 } from "lucide-react";
 
 import type {
@@ -37,6 +43,128 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspacePage } from "../_components/workspace-page-context";
 
 type Filter = "all" | NotificationCategory;
+
+// --------------------------------------------------
+// Notification Icon Helper
+// --------------------------------------------------
+
+function getNotificationIcon(notification: NotificationRow) {
+  const event = `${notification.event_type} ${notification.title}`
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+
+  // Unsuccessful Sign In - Red Warning
+  if (
+    event.includes("unsuccessful_sign_in") ||
+    event.includes("failed_sign_in") ||
+    event.includes("signin_failed") ||
+    event.includes("login_failed") ||
+    event.includes("sign_in_failed") ||
+    event.includes("incorrect_password") ||
+    event.includes("invalid_password") ||
+    event.includes("failed_login") ||
+    event.includes("unsuccessful_login")
+  ) {
+    return {
+      Icon: AlertCircle,
+      iconClass: "text-red-600 dark:text-red-400",
+      bgClass: "bg-red-50 dark:bg-red-950",
+    };
+  }
+
+  // User Removed - Red
+  if (
+    event.includes("user_removed") ||
+    event.includes("user_deleted") ||
+    event.includes("member_removed") ||
+    event.includes("member_deleted") ||
+    event.includes("remove_user") ||
+    event.includes("delete_user")
+  ) {
+    return {
+      Icon: UserMinus,
+      iconClass: "text-red-600 dark:text-red-400",
+      bgClass: "bg-red-50 dark:bg-red-950",
+    };
+  }
+
+  // User Added / Invited - Green
+  if (
+    event.includes("user_invited") ||
+    event.includes("user_added") ||
+    event.includes("user_created") ||
+    event.includes("member_invited") ||
+    event.includes("member_added") ||
+    event.includes("invite_user") ||
+    event.includes("add_user")
+  ) {
+    return {
+      Icon: UserPlus,
+      iconClass: "text-green-700 dark:text-green-300",
+      bgClass: "bg-green-50 dark:bg-green-950",
+    };
+  }
+
+  // Access Role Changed - Purple
+  if (
+    event.includes("access_role_changed") ||
+    event.includes("role_changed") ||
+    event.includes("role_updated") ||
+    event.includes("user_role_updated") ||
+    event.includes("permission_changed") ||
+    event.includes("permissions_updated") ||
+    event.includes("access_level_changed")
+  ) {
+    return {
+      Icon: ShieldCheck,
+      iconClass: "text-violet-700 dark:text-violet-300",
+      bgClass: "bg-violet-50 dark:bg-violet-950",
+    };
+  }
+
+  // Successful Sign Out - Slate
+  if (
+    event.includes("sign_out") ||
+    event.includes("signed_out") ||
+    event.includes("logout")
+  ) {
+    return {
+      Icon: LogOut,
+      iconClass: "text-slate-600 dark:text-slate-300",
+      bgClass: "bg-slate-100 dark:bg-slate-800",
+    };
+  }
+
+  // Successful Sign In - Green
+  if (
+    event.includes("sign_in") ||
+    event.includes("signed_in") ||
+    event.includes("signin") ||
+    event.includes("login")
+  ) {
+    return {
+      Icon: LogIn,
+      iconClass: "text-green-700 dark:text-green-300",
+      bgClass: "bg-green-50 dark:bg-green-950",
+    };
+  }
+
+  // Other Security Notifications - Amber
+  if (notification.category === "security") {
+    return {
+      Icon: ShieldAlert,
+      iconClass: "text-amber-700 dark:text-amber-300",
+      bgClass: "bg-amber-50 dark:bg-amber-950",
+    };
+  }
+
+  // Other Workspace Notifications - Blue
+  return {
+    Icon: Building2,
+    iconClass: "text-blue-700 dark:text-blue-300",
+    bgClass: "bg-blue-50 dark:bg-blue-950",
+  };
+}
 
 export default function NotificationsPage() {
   const {
@@ -153,7 +281,6 @@ export default function NotificationsPage() {
 
         setDeleteTarget(null);
 
-        // Remove the deleted notification from selection.
         setSelectedIds((current) =>
           current.filter((id) => id !== notificationId)
         );
@@ -171,7 +298,6 @@ export default function NotificationsPage() {
 
   function toggleSelectAll() {
     if (allVisibleSelected) {
-      // Deselect only notifications in the current tab.
       setSelectedIds((current) =>
         current.filter(
           (id) =>
@@ -181,7 +307,6 @@ export default function NotificationsPage() {
         )
       );
     } else {
-      // Select all notifications in the current tab.
       setSelectedIds((current) =>
         Array.from(
           new Set([
@@ -238,7 +363,6 @@ export default function NotificationsPage() {
     const failedIds: string[] = [];
 
     try {
-      // Delete selected notifications one by one.
       for (const notification of targets) {
         try {
           const deleted = await onDelete(notification.id);
@@ -256,10 +380,8 @@ export default function NotificationsPage() {
         }
       }
 
-      // Keep only notifications that failed to delete.
       setSelectedIds(failedIds);
 
-      // Close preview if its notification was deleted.
       setPreview((current) => {
         if (
           current &&
@@ -275,7 +397,6 @@ export default function NotificationsPage() {
         return current;
       });
 
-      // Close single-delete dialog if its target was deleted.
       setDeleteTarget((current) => {
         if (
           current &&
@@ -303,8 +424,6 @@ export default function NotificationsPage() {
 
   function handleFilterChange(value: Filter) {
     setFilter(value);
-
-    // Clear previous tab selections.
     setSelectedIds([]);
   }
 
@@ -463,10 +582,11 @@ export default function NotificationsPage() {
         <ul className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
 
           {visibleNotifications.map((notification) => {
-            const Icon =
-              notification.category === "security"
-                ? ShieldAlert
-                : Building2;
+            const {
+              Icon,
+              iconClass,
+              bgClass,
+            } = getNotificationIcon(notification);
 
             return (
               <li
@@ -490,12 +610,9 @@ export default function NotificationsPage() {
                   className="mt-3 size-4 shrink-0 cursor-pointer rounded border-slate-300 accent-blue-600 disabled:cursor-not-allowed"
                 />
 
+                {/* Notification Icon */}
                 <span
-                  className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${
-                    notification.category === "security"
-                      ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-                      : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-                  }`}
+                  className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${bgClass} ${iconClass}`}
                 >
                   <Icon size={18} />
                 </span>
@@ -688,10 +805,11 @@ function NotificationPreview({
   notification: NotificationRow;
   onClose: () => void;
 }) {
-  const Icon =
-    notification.category === "security"
-      ? ShieldAlert
-      : Building2;
+  const {
+    Icon,
+    iconClass,
+    bgClass,
+  } = getNotificationIcon(notification);
 
   const expiryDate = parseISO(notification.created_at);
 
@@ -709,12 +827,9 @@ function NotificationPreview({
 
         <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
 
+          {/* Preview Notification Icon */}
           <span
-            className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${
-              notification.category === "security"
-                ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-                : "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
-            }`}
+            className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${bgClass} ${iconClass}`}
           >
             <Icon size={19} />
           </span>
