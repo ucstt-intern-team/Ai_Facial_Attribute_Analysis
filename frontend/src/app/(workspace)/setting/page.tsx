@@ -410,7 +410,7 @@ export default function InformationRetrievalPage() {
               </div>
 
               <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
-                Information retrieval
+                System Overview
               </h1>
 
               <p className="mt-3 w-full max-w-2xl text-xs leading-6 text-slate-300 min-[480px]:text-sm sm:leading-7">
