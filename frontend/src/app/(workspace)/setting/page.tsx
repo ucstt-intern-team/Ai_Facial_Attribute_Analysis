@@ -988,7 +988,7 @@ export default function InformationRetrievalPage() {
           </div>
         </section>
 
-        {/* FOOTER */}
+        {/* FOOTER 
 
         <footer className="border-t border-slate-200 pt-6 text-center dark:border-slate-800">
           <div className="flex items-center justify-center gap-2">
@@ -1005,7 +1005,7 @@ export default function InformationRetrievalPage() {
           <p className="mt-1 text-[10px] text-slate-400">
             Models & Workflows
           </p>
-        </footer>
+        </footer>*/}
 
       </div>
     </main>
