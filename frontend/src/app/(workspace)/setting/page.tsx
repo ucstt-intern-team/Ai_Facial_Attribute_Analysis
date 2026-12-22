@@ -7,15 +7,11 @@ import {
   ArrowRight,
   BrainCircuit,
   CheckCircle2,
-  CircleHelp,
   Cpu,
   Database,
   Eye,
-  Fingerprint,
-  Info,
   Image,
   LockKeyhole,
-  Scan,
   ScanFace,
   ScanEye,
   ScanSearch,
@@ -26,7 +22,6 @@ import {
   Workflow,
   Zap,
   Layers3,
-  X,
 } from "lucide-react";
 
 /* ==========================================
@@ -43,46 +38,30 @@ const modelDetails = [
     gradient: "from-blue-500 to-cyan-400",
     iconBg: "bg-blue-500/10 text-blue-500",
     description:
-      "FaceNet512 converts a detected face into a 512-dimensional numerical representation called a facial embedding.",
+      "Creates a 512-dimensional face embedding for comparison.",
     how: [
-      "Receive a detected face image.",
-      "Align and preprocess the face.",
-      "Generate a 512-dimensional facial embedding.",
-      "Compare embeddings using a distance metric.",
+      "Receive a face image.",
+      "Align the face.",
+      "Generate a 512-D embedding.",
+      "Compare embeddings.",
     ],
-    uses: ["Face enrollment", "Face matching", "Face recognition", "Video search"],
-    advantages: [
-      "Produces 512-dimensional facial representations.",
-      "Supports facial similarity comparison.",
-      "Useful for face verification workflows.",
-    ],
-    limitation:
-      "Recognition quality depends on image quality, face alignment, lighting and comparison thresholds.",
   },
   {
     name: "ArcFace",
     dimension: "512 Dimensions",
     category: "Face Embedding Model",
     type: "Recognition",
-    icon: BrainCircuit,
+    icon: ScanFace,
     gradient: "from-purple-500 to-pink-400",
     iconBg: "bg-purple-500/10 text-purple-500",
     description:
-      "ArcFace uses an angular-margin training objective to generate discriminative facial representations.",
+      "Generates distinctive facial embeddings for recognition.",
     how: [
-      "Receive a detected face image.",
+      "Receive a face image.",
       "Extract facial features.",
-      "Generate a facial embedding.",
-      "Compare the embedding with another representation.",
+      "Generate a face embedding.",
+      "Compare with another embedding.",
     ],
-    uses: ["Face recognition", "Face verification", "Face matching"],
-    advantages: [
-      "Designed to improve separation between identities.",
-      "Produces discriminative facial representations.",
-      "Supports verification and identification workflows.",
-    ],
-    limitation:
-      "Performance depends on the trained model, preprocessing, image quality and similarity threshold.",
   },
   {
     name: "DeepFace",
@@ -93,21 +72,13 @@ const modelDetails = [
     gradient: "from-cyan-500 to-blue-500",
     iconBg: "bg-cyan-500/10 text-cyan-500",
     description:
-      "DeepFace is the framework called by this backend for age, gender-presentation and facial-expression analysis, and for generating FaceNet512 / ArcFace embeddings. It is a framework, not one single neural-network model.",
+      "Framework for facial analysis and FaceNet512 / ArcFace embeddings.",
     how: [
-      "Receive the detected face or a cropped face region.",
-      "Call DeepFace.analyze() for age, gender or emotion, as configured.",
-      "Call DeepFace.represent() with FaceNet512 and/or ArcFace for identity embeddings.",
-      "Return estimates or embeddings to the matching and analysis pipeline.",
+      "Receive a face image.",
+      "Analyze age, gender and emotion.",
+      "Generate FaceNet512 / ArcFace embeddings.",
+      "Return analysis results and embeddings.",
     ],
-    uses: ["Age estimation", "Gender-presentation estimate", "Expression analysis", "Embedding generation"],
-    advantages: [
-      "Provides a common API for multiple facial analysis tasks.",
-      "Supports the recognition models enabled by the backend.",
-      "Works with selectable face-detector backends.",
-    ],
-    limitation:
-      "The uploaded source does not call a race-analysis action. Age, gender-presentation and emotion are estimates, not definitive personal attributes.",
   },
   {
     name: "RetinaFace",
@@ -118,21 +89,13 @@ const modelDetails = [
     gradient: "from-amber-500 to-orange-400",
     iconBg: "bg-amber-500/10 text-amber-500",
     description:
-      "RetinaFace detects faces in images and returns face regions that can be used for facial analysis and recognition. In the recognition backend, it is used as a primary detector across the full image and image tiles.",
+      "Detects and locates faces in full images and image tiles.",
     how: [
-      "Receive an image or an image tile.",
-      "Locate face regions and facial features.",
-      "Return bounding boxes and detection confidence.",
-      "Merge overlapping detections to reduce duplicates.",
+      "Receive an image or tile.",
+      "Locate faces and facial features.",
+      "Return face boxes and confidence.",
+      "Merge overlapping detections.",
     ],
-    uses: ["Face detection", "Group-photo analysis", "Face localization", "Recognition preprocessing"],
-    advantages: [
-      "Detects multiple faces in one image.",
-      "Provides face regions and confidence values.",
-      "Can be combined with other detectors to improve detection coverage.",
-    ],
-    limitation:
-      "Detection quality and speed depend on image resolution, face size, lighting and the configured detection pipeline.",
   },
   {
     name: "MediaPipe FaceMesh",
@@ -143,21 +106,13 @@ const modelDetails = [
     gradient: "from-emerald-500 to-teal-400",
     iconBg: "bg-emerald-500/10 text-emerald-500",
     description:
-      "MediaPipe FaceMesh provides facial landmarks used for guided pose validation, eye-aspect measurements, face-region geometry and video-frame face processing.",
+      "Detects facial landmarks for pose checks, eye measurements and video processing.",
     how: [
       "Receive an image or camera frame.",
       "Detect facial landmarks.",
-      "Analyze landmark positions.",
-      "Use landmark information for pose-related checks.",
+      "Check landmark positions.",
+      "Validate face pose.",
     ],
-    uses: ["Facial landmarks", "Face alignment", "Pose checking", "Guided capture"],
-    advantages: [
-      "Provides detailed facial landmark information.",
-      "Supports guided face capture.",
-      "Useful for real-time facial processing.",
-    ],
-    limitation:
-      "Landmark quality can be affected by occlusion, camera angle and image quality. The blink challenge is a basic liveness check, not proof of physical presence.",
   },
   {
     name: "OpenCV",
@@ -168,21 +123,13 @@ const modelDetails = [
     gradient: "from-slate-500 to-slate-700",
     iconBg: "bg-slate-500/10 text-slate-600",
     description:
-      "OpenCV handles image decoding, resizing, color conversion, cropping, rotation-based alignment, video frame extraction and the OpenCV detector backend used by the ensemble pipeline.",
+      "Handles image processing, face cropping, alignment and video-frame extraction.",
     how: [
-      "Decode uploaded images and video frames.",
-      "Resize or upscale image tiles and face crops when needed.",
-      "Crop and rotate face regions using landmark-derived geometry.",
-      "Provide the OpenCV detector option through DeepFace.",
+      "Read images and video frames.",
+      "Resize images and face crops.",
+      "Crop and align face regions.",
+      "Provide the OpenCV detector option.",
     ],
-    uses: ["Image preprocessing", "Face crop alignment", "Video frame extraction", "OpenCV detector backend"],
-    advantages: [
-      "Provides core image and video processing operations.",
-      "Supports preprocessing before embedding generation.",
-      "Can be selected as one detector in the ensemble configuration.",
-    ],
-    limitation:
-      "OpenCV is a computer-vision library, not a face-identity embedding model. Its detector backend is one option alongside RetinaFace and MediaPipe.",
   },
 
 ];
@@ -194,158 +141,158 @@ const modelDetails = [
 const workflowDetails = [
   {
     title: "Face Enrollment",
-    subtitle: "Capture facial poses and create a face profile",
+    subtitle: "Capture poses and create a profile",
     icon: UserPlus,
     color: "blue",
-    input: "Facial images captured through the guided enrollment process.",
+    input: "Five guided face images.",
     output:
-      "A face profile linked to the signed-in account, containing embeddings for the enabled models.",
+      "Saved face profile with model embeddings.",
     model:
-      "Facial landmark pose checks with enabled FaceNet512 and/or ArcFace embedding models.",
+      "FaceMesh pose checks and FaceNet512 / ArcFace embeddings.",
     steps: [
       {
         title: "Guided Capture",
         description:
-          "The user captures the required forward, left, right, up and down poses.",
+          "Capture front, left, right, up and down poses.",
       },
       {
         title: "Pose Check",
         description:
-          "Facial landmarks are checked against each requested head pose.",
+          "Check each head pose with facial landmarks.",
       },
       {
         title: "Capture Validation",
         description:
-          "The service validates face position and capture quality.",
+          "Validate face position and image quality.",
       },
       {
         title: "Embedding Generation",
         description:
-          "Each enabled FaceNet512 or ArcFace model generates embeddings from aligned samples.",
+          "Generate embeddings from aligned faces.",
       },
       {
         title: "Save Profile",
         description:
-          "The generated embeddings are saved to the profile linked to the signed-in account.",
+          "Save embeddings to the user profile.",
       },
     ],
   },
   {
     title: "Face Recognition",
-    subtitle: "Detect and analyze faces in images",
+    subtitle: "Detect and analyze faces",
     icon: ScanFace,
     color: "purple",
-    input: "Uploaded facial images or live camera input.",
+    input: "Uploaded image or live camera.",
     output:
-      "Detected faces, capture-quality details and available facial attribute estimates.",
+      "Detected faces and analysis results.",
     model:
-      "The default ensemble runs RetinaFace, MediaPipe and OpenCV on the full image, then RetinaFace and MediaPipe on overlapping image tiles. DeepFace runs age analysis during detection and separate gender / emotion analysis on each face crop.",
+      "RetinaFace, MediaPipe and OpenCV detect faces. DeepFace estimates age, gender and emotion.",
     steps: [
       {
         title: "Choose an Input",
         description:
-          "Use a still image or the live camera analysis flow.",
+          "Upload an image or use the camera.",
       },
       {
         title: "Face Detection",
         description:
-          "The detector locates one or more faces in the input image.",
+          "Detect one or more faces.",
       },
       {
         title: "Review Face Details",
         description:
-          "Review each detected face, its capture quality and available estimates.",
+          "Review face quality and estimates.",
       },
       {
         title: "Facial Analysis",
         description:
-          "The service estimates available attributes such as age, gender, expression and skin shade.",
+          "Estimate age, gender, expression and skin shade.",
       },
       {
         title: "Display Results",
         description:
-          "The system displays available analysis results for each detected face.",
+          "Display each face result.",
       },
     ],
   },
   {
     title: "Face Matching",
-    subtitle: "Compare an enrolled profile or search a group photo",
-    icon: Fingerprint,
+    subtitle: "Compare faces or search a group photo",
+    icon: ScanFace,
     color: "green",
-    input: "An enrolled face profile or uploaded reference images.",
+    input: "Enrolled profile or reference image.",
     output:
-      "A similarity score and threshold-based matching result.",
+      "Similarity score and match result.",
     model:
-      "Enabled FaceNet512 and/or ArcFace embedding models with their configured thresholds.",
+      "FaceNet512 / ArcFace embeddings and thresholds.",
     steps: [
       {
         title: "Select Faces",
         description:
-          "Compare with an enrolled profile or upload a group photo and a separate reference photo.",
+          "Select a profile or upload a group and reference photo.",
       },
       {
         title: "Face Detection",
         description:
-          "Detect and extract the selected faces.",
+          "Detect and crop faces.",
       },
       {
         title: "Embedding Generation",
         description:
-          "Generate embeddings using the enabled FaceNet512 and/or ArcFace models.",
+          "Generate face embeddings.",
       },
       {
         title: "Similarity Comparison",
         description:
-          "Calculate the distance or similarity between facial embeddings.",
+          "Compare embedding similarity.",
       },
       {
         title: "Matching Result",
         description:
-          "Apply the configured threshold and display the comparison result.",
+          "Apply the threshold and show the result.",
       },
     ],
   },
   {
     title: "Video Search",
-    subtitle: "Search for a face across video frames",
+    subtitle: "Find a face in video frames",
     icon: Video,
     color: "orange",
-    input: "A reference face image and an uploaded video.",
+    input: "Reference face image and video.",
     output:
-      "Possible face matches and corresponding video timestamps.",
+      "Possible matches and timestamps.",
     model:
-      "MediaPipe FaceMesh samples video frames at one-second intervals; enabled FaceNet512 and/or ArcFace models generate embeddings for each detected face.",
+      "MediaPipe processes video frames; FaceNet512 / ArcFace compare face embeddings.",
     steps: [
       {
         title: "Upload Reference Face",
         description:
-          "Select the face image used as the search reference.",
+          "Choose a reference face.",
       },
       {
         title: "Upload Video",
         description:
-          "Choose the video that needs to be searched.",
+          "Upload a video.",
       },
       {
         title: "Frame Extraction",
         description:
-          "Extract selected frames from the uploaded video.",
+          "Extract video frames.",
       },
       {
         title: "Face Detection",
         description:
-          "Detect faces in the extracted video frames.",
+          "Detect faces in each frame.",
       },
       {
         title: "Face Comparison",
         description:
-          "Compare detected face embeddings with the reference embedding.",
+          "Compare faces with the reference.",
       },
       {
         title: "Display Matches",
         description:
-          "Show possible matches and their corresponding video timestamps.",
+          "Show matches and timestamps.",
       },
     ],
   },
@@ -390,7 +337,6 @@ type TabName = "models" | "workflow";
 
 export default function InformationRetrievalPage() {
   const [activeTab, setActiveTab] = useState<TabName>("models");
-  const [selectedModel, setSelectedModel] = useState<number | null>(null);
   const [activeWorkflow, setActiveWorkflow] = useState(0);
 
   return (
@@ -414,13 +360,32 @@ export default function InformationRetrievalPage() {
               </h1>
 
               <p className="mt-3 w-full max-w-2xl text-xs leading-6 text-slate-300 min-[480px]:text-sm sm:leading-7">
-                Explore the AI technologies and processing workflows
-                behind the FaceBridge facial recognition system.
+                Explore FaceBridge models and workflows.
               </p>
             </div>
 
-            <div aria-hidden="true" className="hidden size-16 shrink-0 items-center justify-center rounded-3xl border border-blue-400/20 bg-blue-500/10 text-blue-300 md:flex lg:size-20">
-              <BrainCircuit size={40} strokeWidth={1.5} />
+            {/* AI FACE SCANNING ILLUSTRATION */}
+            <div
+              aria-hidden="true"
+              className="relative hidden size-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border border-cyan-300/20 bg-gradient-to-br from-blue-500/20 via-cyan-400/10 to-indigo-500/20 shadow-inner shadow-blue-300/10 md:flex lg:size-24"
+            >
+              <svg
+                viewBox="0 0 96 96"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-[82%] w-[82%]"
+              >
+                <path d="M18 31V20H29M67 20H78V31M78 65V76H67M29 76H18V65" stroke="#67E8F9" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M48 17C35.8 17 27 26.7 27 40.2V49C27 64.2 36.2 77 48 77C59.8 77 69 64.2 69 49V40.2C69 26.7 60.2 17 48 17Z" stroke="#BFDBFE" strokeWidth="2.2" />
+                <path d="M37 42H41M55 42H59M42 57C45.5 60 50.5 60 54 57" stroke="#67E8F9" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M48 45L45 52H51L48 45Z" stroke="#93C5FD" strokeWidth="1.8" strokeLinejoin="round" />
+                <circle cx="37" cy="42" r="2" fill="#67E8F9" />
+                <circle cx="59" cy="42" r="2" fill="#67E8F9" />
+                <circle cx="48" cy="57" r="2" fill="#67E8F9" />
+                <path d="M24 48H72" stroke="#22D3EE" strokeWidth="1.5" strokeDasharray="3 4" opacity="0.8" />
+                <path d="M48 9V14M48 82V87M9 48H14M82 48H87" stroke="#60A5FA" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <span className="absolute left-4 right-4 top-1/2 h-px -translate-y-1/2 animate-pulse bg-cyan-300/80 shadow-[0_0_10px_2px_rgba(103,232,249,0.65)]" />
             </div>
           </div>
 
@@ -496,7 +461,7 @@ export default function InformationRetrievalPage() {
                 System Explorer
               </h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Explore technologies and system workflows.
+                Explore models and workflows.
               </p>
             </div>
 
@@ -544,8 +509,7 @@ export default function InformationRetrievalPage() {
                 </div>
 
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Explore the actual recognition models, detection backends,
-                  landmark processing and facial-analysis pipeline used by the backend.
+                  Key technologies used by FaceBridge.
                 </p>
               </div>
 
@@ -618,144 +582,12 @@ export default function InformationRetrievalPage() {
                           ))}
                         </div>
                       </div>
-
-                      <button
-                        onClick={() => setSelectedModel(index)}
-                        className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-blue-200/80 bg-blue-50/80 px-4 py-3.5 text-xs font-semibold text-blue-700 transition-all hover:border-blue-400 hover:bg-blue-100 hover:shadow-sm dark:border-blue-900/50 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20"
-                      >
-                        Explore Model Details
-                        <ArrowRight size={15} />
-                      </button>
                     </div>
                   </article>
                 );
               })}
             </div>
 
-            {/* MODEL DETAILS MODAL */}
-            {selectedModel !== null && (() => {
-              const model = modelDetails[selectedModel];
-              const Icon = model.icon;
-
-              return (
-                <div
-                  className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-2 backdrop-blur-sm sm:p-4"
-                  onClick={() => setSelectedModel(null)}
-                >
-                  <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="model-modal-title"
-                    onClick={(e) => e.stopPropagation()}
-                    className="relative my-auto max-h-[92dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:rounded-3xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                  >
-                    <div className={`h-1.5 bg-gradient-to-r ${model.gradient}`} />
-
-                    <div className="p-4 sm:p-6 md:p-8">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex items-center gap-4">
-                          <div className={`flex size-14 items-center justify-center rounded-2xl ${model.iconBg}`}>
-                            <Icon size={27} />
-                          </div>
-                          <div>
-                            <h2 id="model-modal-title" className="text-xl font-bold text-slate-900 dark:text-white">
-                              {model.name}
-                            </h2>
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                              {model.category}
-                            </p>
-                            <span className="mt-2 inline-block rounded-full bg-blue-50 px-3 py-1 text-[10px] font-semibold text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
-                              {model.dimension}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => setSelectedModel(null)}
-                          aria-label="Close model details"
-                          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 transition hover:bg-red-50 hover:text-red-500 dark:bg-slate-800"
-                        >
-                          <X size={20} />
-                        </button>
-                      </div>
-
-                      <div className="mt-7">
-                        <h3 className="text-sm font-bold">Model Overview</h3>
-                        <p className="mt-2 text-sm leading-7 text-slate-600 dark:text-slate-300">
-                          {model.description}
-                        </p>
-                      </div>
-
-                      <div className="mt-7">
-                        <h3 className="text-sm font-bold">Common Applications</h3>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {model.uses.map((use) => (
-                            <span key={use} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
-                              {use}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-7">
-                        <h3 className="text-sm font-bold">Key Advantages</h3>
-                        <div className="mt-3 space-y-3">
-                          {model.advantages.map((item) => (
-                            <div key={item} className="flex items-start gap-3">
-                              <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-500" />
-                              <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">
-                                {item}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/20">
-                        <h3 className="flex items-center gap-2 text-sm font-bold text-amber-800 dark:text-amber-300">
-                          <CircleHelp size={17} />
-                          Limitations
-                        </h3>
-                        <p className="mt-2 text-xs leading-7 text-amber-900/80 dark:text-amber-200/80">
-                          {model.limitation}
-                        </p>
-                      </div>
-
-                      <div className="mt-7 flex justify-end border-t border-slate-100 pt-5 dark:border-slate-800">
-                        <button
-                          onClick={() => setSelectedModel(null)}
-                          className="rounded-xl bg-blue-600 px-6 py-3 text-xs font-semibold text-white transition hover:bg-blue-700"
-                        >
-                          Close Details
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="rounded-[20px] border border-blue-200 bg-blue-50/70 p-5 dark:border-blue-900/50 dark:bg-blue-950/20">
-              <div className="flex items-start gap-3">
-                <Info size={20} className="mt-0.5 shrink-0 text-blue-600 dark:text-blue-400" />
-
-                <div>
-                  <h3 className="text-sm font-bold text-blue-900 dark:text-blue-200">
-                    Understanding the AI Technologies
-                  </h3>
-
-                  <p className="mt-2 text-xs leading-7 text-blue-900/80 dark:text-blue-200/80">
-                    FaceNet512 and ArcFace generate facial embeddings.
-                    RetinaFace detects and locates faces for analysis.
-                    DeepFace provides a facial analysis framework.
-                    MediaPipe FaceMesh handles facial landmarks.
-                    DeepFace is used for facial attribute analysis, including
-                    age, gender and emotion estimation. MediaPipe FaceMesh
-                    supports facial landmarks, alignment, pose checks and
-                    blink-based camera validation.
-                  </p>
-                </div>
-              </div>
-            </div>
           </section>
         )}
 
@@ -788,10 +620,7 @@ export default function InformationRetrievalPage() {
                   </h2>
 
                   <p className="mt-3 text-sm leading-7 text-slate-500 dark:text-slate-400">
-                    Explore how FaceBridge processes facial data through
-                    enrollment, recognition, matching and video search.
-                    Follow each processing stage to understand how
-                    the system works.
+                    Four core processes: enrollment, recognition, matching and video search.
                   </p>
                 </div>
 
@@ -828,7 +657,7 @@ export default function InformationRetrievalPage() {
                 </h3>
 
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Choose a system function to explore its process.
+                  Select a process.
                 </p>
               </div>
 
@@ -1050,7 +879,7 @@ export default function InformationRetrievalPage() {
               <div className="rounded-[22px] border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center gap-3">
                   <div className="flex size-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500">
-                    <Fingerprint size={22} />
+                    <ScanFace size={22} />
                   </div>
 
                   <div>
@@ -1064,9 +893,7 @@ export default function InformationRetrievalPage() {
                 </div>
 
                 <p className="mt-4 text-xs leading-7 text-slate-500 dark:text-slate-400">
-                  A face embedding is a numerical representation of facial
-                  features. The system compares these representations instead
-                  of comparing images pixel by pixel.
+                  A numerical face representation used for identity comparison.
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -1096,9 +923,7 @@ export default function InformationRetrievalPage() {
                 </div>
 
                 <p className="mt-4 text-xs leading-7 text-slate-500 dark:text-slate-400">
-                  Similarity distance measures how close two facial embeddings
-                  are. A configured threshold determines whether the comparison
-                  meets the system's matching criteria.
+                  Compares face embeddings against a set threshold.
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -1126,10 +951,7 @@ export default function InformationRetrievalPage() {
                 </h4>
 
                 <p className="mt-2 text-[11px] leading-6 text-amber-900/80 dark:text-amber-200/80">
-                  Facial data should be processed with appropriate permission
-                  and security controls. Facial matching and attribute
-                  predictions are estimates and should not be treated as
-                  definitive identity verification.
+                  Use facial data with permission. Results are estimates, not proof of identity.
                 </p>
               </div>
             </div>
@@ -1154,11 +976,7 @@ export default function InformationRetrievalPage() {
               </h2>
 
               <p className="mt-2 text-xs leading-7 text-slate-500 dark:text-slate-400">
-                Facial data is sensitive personal information. Only use
-                images with appropriate permission, protect stored embeddings
-                and restrict access to authorized users. Facial analysis
-                and matching results are estimates and should not be treated
-                as definitive proof of a person's identity.
+                Use permitted images, protect stored embeddings and limit access. Results are estimates, not proof of identity.
               </p>
             </div>
 
@@ -1181,11 +999,11 @@ export default function InformationRetrievalPage() {
           </div>
 
           <p className="mt-2 text-[10px] text-slate-400">
-            AI Facial Recognition & Analysis System
+            AI Face Recognition System
           </p>
 
           <p className="mt-1 text-[10px] text-slate-400">
-            Models and Workflows Overview
+            Models & Workflows
           </p>
         </footer>
 

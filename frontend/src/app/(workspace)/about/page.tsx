@@ -1,9 +1,6 @@
-
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { Noto_Sans_Myanmar } from "next/font/google";
 import {
   ArrowRight,
   Check,
@@ -15,157 +12,74 @@ import {
   Sparkles,
   Eye,
   LockKeyhole,
-  Info,
 } from "lucide-react";
-
-type Language = "en" | "my";
-
-// Load a real Myanmar font instead of relying on fonts installed on each device.
-const notoMyanmar = Noto_Sans_Myanmar({
-  subsets: ["myanmar"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
 
 const features = [
   {
-    title: {
-      en: "Face Enrollment",
-      my: "Face Enrollment",
-    },
-    subtitle: {
-      en: "Create your face profile",
-      my: "မျက်နှာ Profile ပြုလုပ်ခြင်း",
-    },
-    points: {
-      en: [
-        "Capture your face",
-        "Create a face profile",
-        "Generate facial embeddings",
-        "Save your face profile",
-      ],
-      my: [
-        "မျက်နှာပုံ Upload ပြုလုပ်ခြင်း",
-        "Face Profile ဖန်တီးခြင်း",
-        "Facial Embeddings ထုတ်ယူခြင်း",
-        "မျက်နှာ Profile သိမ်းဆည်းခြင်း",
-      ],
-    },
+    title: "Face Enrollment",
+    subtitle: "Create your face profile",
+    points: [
+      "Capture your face",
+      "Create a face profile",
+      "Generate facial embeddings",
+      "Save your face profile",
+    ],
     image:
       "https://saltosystems.com/sites/default/files/styles/breakpoint_1920/public/images/contents/salto-xs4-face-prodcuts-mobile-self-enrollement-feature-01_0.png?itok=BHv3Mcrq",
     imageAlt: "Mobile face enrollment with facial alignment guide",
-    imageFit: "contain",
     icon: UserPlus,
     color: "blue",
-    button: {
-      en: "Try Enrollment",
-      my: "စမ်းသပ်ရန်",
-    },
+    button: "Try Enrollment",
     href: "/faceenrollment",
   },
   {
-    title: {
-      en: "Face Recognition",
-      my: "Face Recognition",
-    },
-    subtitle: {
-      en: "Analyze faces in a photo",
-      my: "ပုံထဲရှိ မျက်နှာများကို စစ်ဆေးခြင်း",
-    },
-    points: {
-      en: [
-        "Find faces in an image",
-        "Detect multiple faces",
-        "View available facial attributes",
-        "Check face quality",
-      ],
-      my: [
-        "Image ထဲရှိ မျက်နှာများ ရှာဖွေခြင်း",
-        "မျက်နှာများစွာကို Detect ပြုလုပ်ခြင်း",
-        "Facial Attributes များ ကြည့်ရှုခြင်း",
-        "မျက်နှာပုံ အရည်အသွေး စစ်ဆေးခြင်း",
-      ],
-    },
+    title: "Face Recognition",
+    subtitle: "Analyze faces in a photo",
+    points: [
+      "Find faces in an image",
+      "Detect multiple faces",
+      "View available facial attributes",
+      "Check face quality",
+    ],
     image:
       "https://res.cloudinary.com/upwork-cloud/image/upload/c_scale%2Cw_1000/v1688967290/catalog/1677744763008335872/yjlzeaziksik3iiqnpqk.jpg",
     imageAlt: "Multiple faces detected with computer vision bounding boxes",
-    imageFit: "contain",
     icon: ScanFace,
     color: "purple",
-    button: {
-      en: "Try Recognition",
-      my: "စမ်းသပ်ရန်",
-    },
+    button: "Try Recognition",
     href: "/recognition",
   },
   {
-    title: {
-      en: "Face Matching",
-      my: "Face Matching",
-    },
-    subtitle: {
-      en: "Check if two faces match",
-      my: "မျက်နှာနှစ်ခုကို နှိုင်းယှဉ်ခြင်း",
-    },
-    points: {
-      en: [
-        "Compare with your profile",
-        "Find a face in a group photo",
-        "Calculate similarity distance",
-        "View matching results",
-      ],
-      my: [
-        "Profile နှင့် နှိုင်းယှဉ်ခြင်း",
-        "Group Photo ထဲရှိ မျက်နှာ ရှာဖွေခြင်း",
-        "Similarity Distance တွက်ချက်ခြင်း",
-        "Matching ရလဒ်များ ကြည့်ရှုခြင်း",
-      ],
-    },
+    title: "Face Matching",
+    subtitle: "Check if two faces match",
+    points: [
+      "Compare with your profile",
+      "Find a face in a group photo",
+      "Calculate similarity distance",
+      "View matching results",
+    ],
     image:
       "https://cdn.sanity.io/images/n3llol44/production/e8f2978219f25f29ca668c560a6ec3bb0a47dca0-1024x1024.png",
     imageAlt: "Two facial portraits compared with biometric landmarks",
-    imageFit: "contain",
     icon: Fingerprint,
     color: "green",
-    button: {
-      en: "Try Matching",
-      my: "စမ်းသပ်ရန်",
-    },
+    button: "Try Matching",
     href: "/facematching",
   },
   {
-    title: {
-      en: "Video Search",
-      my: "Video Search",
-    },
-    subtitle: {
-      en: "Find a face in a video",
-      my: "Video ထဲတွင် မျက်နှာရှာဖွေခြင်း",
-    },
-    points: {
-      en: [
-        "Search for a face in a video",
-        "Analyze selected video frames",
-        "Find potential matches",
-        "View matching timestamps",
-      ],
-      my: [
-        "Video ထဲတွင် မျက်နှာရှာဖွေခြင်း",
-        "Video Frames များ စစ်ဆေးခြင်း",
-        "ဆင်တူသော မျက်နှာများ ရှာဖွေခြင်း",
-        "Matching Timestamps များ ကြည့်ရှုခြင်း",
-      ],
-    },
-    image:
-      "https://i.blogs.es/48ade8/sistema-de-vigilancia-chino/1200_900.jpg",
+    title: "Video Search",
+    subtitle: "Find a face in a video",
+    points: [
+      "Search for a face in a video",
+      "Analyze selected video frames",
+      "Find potential matches",
+      "View matching timestamps",
+    ],
+    image: "https://i.blogs.es/48ade8/sistema-de-vigilancia-chino/1200_900.jpg",
     imageAlt: "Video surveillance interface showing detected faces and matching records",
-    imageFit: "contain",
     icon: Video,
     color: "orange",
-    button: {
-      en: "Try Video Search",
-      my: "စမ်းသပ်ရန်",
-    },
+    button: "Try Video Search",
     href: "/videosearch",
   },
 ];
@@ -197,132 +111,60 @@ const colorStyles = {
   },
 };
 
-const text = {
-  en: {
-    breadcrumb: "About us",
-    badge: "ABOUT FACEBRIDGE",
-    heroTitle: "Face tools in one place.",
-    heroHighlight: "Made easier to use.",
-    heroDescription:
-      "FaceBridge brings face enrollment, photo review, face matching, and video search together in one workspace.",
-    whyLabel: "WHAT IT HELPS WITH",
-    whyTitle: "A clearer way to work with face images",
-    whyDescription:
-      "Use one workspace to set up a face profile, review photos, compare faces, and look for a person in selected video frames.",
-    whySecond:
-      "Administrators can manage user access, while each signed-in person can work with their own face profile and activity.",
-    featureLabel: "TOOLS",
-    featureTitle: "Tools in FaceBridge",
-    featureDescription:
-      "Choose the tool that fits the task you need to complete.",
-    privacyLabel: "RESPONSIBLE USE",
-    privacyTitle: "Use face data thoughtfully",
-    privacyDescription:
-      "Face photos and profiles are sensitive. Upload only images you have permission to use. Similarity scores are estimates, not proof of identity, and results should be reviewed by a person.",
-    footer: "FaceBridge identity workspace",
-  },
-  my: {
-    breadcrumb: "ကျွန်ုပ်တို့အကြောင်း",
-    badge: "FACEBRIDGE အကြောင်း",
-    heroTitle: "မျက်နှာဆိုင်ရာ လုပ်ဆောင်ချက်များကို",
-    heroHighlight: "တစ်နေရာတည်းတွင်စမ်းသပ်နိုင်ပါတယ်",
-    heroDescription:
-      "FaceBridge တွင် မျက်နှာစာရင်းသွင်းခြင်း၊ ပုံများကို စစ်ဆေးခြင်း၊ မျက်နှာနှိုင်းယှဉ်ခြင်းနှင့် ဗီဒီယိုအတွင်း ရှာဖွေခြင်းတို့ကို တစ်နေရာတည်းတွင် အသုံးပြုနိုင်ပါသည်။",
-    whyLabel: "အသုံးဝင်ပုံ",
-    whyTitle: "မျက်နှာပုံများနှင့် အလုပ်လုပ်ရန် ပိုမိုလွယ်ကူသော နည်းလမ်း",
-    whyDescription:
-      "မျက်နှာ Profile ပြုလုပ်ခြင်း၊ ဓာတ်ပုံများကို စစ်ဆေးခြင်း၊ မျက်နှာများကို နှိုင်းယှဉ်ခြင်းနှင့် ရွေးချယ်ထားသော ဗီဒီယို Frame များအတွင်း ရှာဖွေခြင်းတို့ကို တစ်နေရာတည်းတွင် ပြုလုပ်နိုင်ပါသည်။",
-    whySecond:
-      "Administrator များက အသုံးပြုသူများကို စီမံနိုင်ပြီး၊ ဝင်ရောက်ထားသော အသုံးပြုသူတစ်ဦးချင်းစီက မိမိ၏ Profile နှင့် လုပ်ဆောင်ချက်များကို အသုံးပြုနိုင်ပါသည်။",
-    featureLabel: "လုပ်ဆောင်ချက်များ",
-    featureTitle: "FaceBridge တွင် အသုံးပြုနိုင်သော Tools များ",
-    featureDescription:
-      "လုပ်ဆောင်လိုသော အလုပ်နှင့် ကိုက်ညီသည့် Tool ကို ရွေးချယ်ပါ။",
-    privacyLabel: "တာဝန်ယူအသုံးပြုမှု",
-    privacyTitle: "မျက်နှာဆိုင်ရာ အချက်အလက်များကို ဂရုတစိုက် အသုံးပြုပါ",
-    privacyDescription:
-      "မျက်နှာဓာတ်ပုံများနှင့် Profile များသည် အရေးကြီးသော ကိုယ်ရေးအချက်အလက်များဖြစ်ပါသည်။ အသုံးပြုခွင့်ရှိသော ပုံများကိုသာ Upload လုပ်ပါ။ Similarity Score သည် ခန့်မှန်းတန်ဖိုးသာဖြစ်ပြီး လူတစ်ဦး၏ အထောက်အထားကို အတည်ပြုခြင်းမဟုတ်ပါ။ ရလဒ်များကို လူက ပြန်လည်စစ်ဆေးသင့်ပါသည်။",
-    footer: "FaceBridge Identity Workspace",
-  },
+const content = {
+  badge: "ABOUT FACEBRIDGE",
+  heroTitle: "Face tools in one place.",
+  heroHighlight: "Made easier to use.",
+  heroDescription:
+    "FaceBridge brings face enrollment, photo review, face matching, and video search together in one workspace.",
+  whyLabel: "WHAT IT HELPS WITH",
+  whyTitle: "A clearer way to work with face images",
+  whyDescription:
+    "Use one workspace to set up a face profile, review photos, compare faces, and look for a person in selected video frames.",
+  whySecond:
+    "Administrators can manage user access, while each signed-in person can work with their own face profile and activity.",
+  featureTitle: "Tools in FaceBridge",
+  featureDescription: "Choose the tool that fits the task you need to complete.",
+  privacyLabel: "RESPONSIBLE USE",
+  privacyTitle: "Use face data thoughtfully",
+  privacyDescription:
+    "Face photos and profiles are sensitive. Upload only images you have permission to use. Similarity scores are estimates, not proof of identity, and results should be reviewed by a person.",
+  footer: "FaceBridge identity workspace",
 };
 
 export default function AboutPage() {
-  const [language, setLanguage] = useState<Language>("en");
-
-  const content = text[language];
-
   return (
     <main
-      lang={language === "my" ? "my" : "en"}
-      className={`min-h-screen w-full min-w-0 overflow-x-hidden bg-transparent text-slate-900 dark:bg-transparent dark:text-white ${language === "my" ? notoMyanmar.className : ""}`}
+      lang="en"
+      className="min-h-screen w-full min-w-0 overflow-x-hidden bg-transparent text-slate-900 dark:bg-transparent dark:text-white"
     >
       {/* HERO */}
       <section className="mx-3 mt-3 overflow-hidden rounded-[26px] bg-gradient-to-br from-[#132c50] via-[#14243e] to-[#211c45] px-5 py-8 text-white shadow-sm sm:mx-5 sm:px-8 sm:py-10">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2">
+          <div className="mb-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2">
               <Sparkles size={15} className="text-amber-300" />
-              <span className="text-xs font-semibold tracking-wider">
-                {content.badge}
-              </span>
-            </div>
-
-            <div className="flex rounded-full border border-white/20 bg-white/10 p-1">
-              <button
-                onClick={() => setLanguage("en")}
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold leading-[1.9] ${
-                  language === "en"
-                    ? "bg-white text-slate-900"
-                    : "text-white/80"
-                }`}
-              >
-                ENG
-              </button>
-              <button
-                onClick={() => setLanguage("my")}
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold leading-[1.9] ${
-                  language === "my"
-                    ? "bg-white text-slate-900"
-                    : "text-white/80"
-                }`}
-              >
-                မြန်မာ
-              </button>
+              <span className="text-xs font-semibold tracking-wider">{content.badge}</span>
             </div>
           </div>
 
-          <h1 className="w-full max-w-none text-3xl font-bold leading-[1.9] sm:text-4xl sm:leading-[1.9] lg:text-5xl">
+          <h1 className="w-full max-w-none text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
             {content.heroTitle}
-            <span
-              className={`block bg-gradient-to-r from-blue-300 to-cyan-200 bg-clip-text text-transparent ${
-                language === "my"
-                  ? "w-full whitespace-nowrap text-[clamp(10px,2.6vw,42px)] leading-[1.9]"
-                  : "text-3xl sm:text-4xl lg:text-5xl"
-              }`}
-            >
-              {language === "my" && content.heroHighlight.endsWith("ပါတယ်") ? (
-                <>
-                  {content.heroHighlight.slice(0, -"ပါတယ်".length)}
-                  <span className="whitespace-nowrap">ပါတယ်</span>
-                </>
-              ) : (
-                content.heroHighlight
-              )}
+            <span className="block bg-gradient-to-r from-blue-300 to-cyan-200 bg-clip-text text-3xl text-transparent sm:text-4xl lg:text-5xl">
+              {content.heroHighlight}
             </span>
           </h1>
 
-          <p className="mt-4 max-w-2xl text-sm leading-[2.3] text-slate-300 sm:text-base">
+          <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
             {content.heroDescription}
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-5 text-xs text-slate-300 sm:text-sm">
             <span className="flex items-center gap-2">
-              <ScanFace size={17} className="text-cyan-300" />
-              Face tools
+              <ScanFace size={17} className="text-cyan-300" /> Face tools
             </span>
             <span className="flex items-center gap-2">
-              <ShieldCheck size={17} className="text-cyan-300" />
-              Image review
+              <ShieldCheck size={17} className="text-cyan-300" /> Image review
             </span>
           </div>
         </div>
@@ -335,13 +177,13 @@ export default function AboutPage() {
             <p className="mb-2 text-xs font-bold tracking-[0.18em] text-blue-600 dark:text-blue-400">
               {content.whyLabel}
             </p>
-            <h2 className="text-2xl font-bold leading-[2] sm:text-3xl">
+            <h2 className="text-2xl font-bold leading-tight sm:text-3xl">
               {content.whyTitle}
             </h2>
-            <p className="mt-3 text-sm leading-[2.1] text-slate-600 dark:text-slate-300">
+            <p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-300">
               {content.whyDescription}
             </p>
-            <p className="mt-3 text-sm leading-[2.1] text-slate-600 dark:text-slate-300">
+            <p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-300">
               {content.whySecond}
             </p>
           </div>
@@ -358,12 +200,8 @@ export default function AboutPage() {
                 <Eye size={20} />
               </div>
               <div>
-                <p className="text-sm font-semibold">
-                  FaceBridge workspace
-                </p>
-                <p className="text-xs text-white/70">
-                  Tools for face images
-                </p>
+                <p className="text-sm font-semibold">FaceBridge workspace</p>
+                <p className="text-xs text-white/70">Tools for face images</p>
               </div>
             </div>
           </div>
@@ -376,16 +214,13 @@ export default function AboutPage() {
           <div className="mb-5 flex items-center gap-3">
             <Sparkles size={22} className="text-purple-500" />
             <div>
-              <h2 className="text-xl font-bold sm:text-2xl">
-                {content.featureTitle}
-              </h2>
-              <p className="mt-1 text-xs leading-[2] text-slate-500 dark:text-slate-400 sm:text-sm">
+              <h2 className="text-xl font-bold sm:text-2xl">{content.featureTitle}</h2>
+              <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400 sm:text-sm">
                 {content.featureDescription}
               </p>
             </div>
           </div>
 
-          {/* FOUR COMPACT CARDS */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {features.map((feature) => {
               const Icon = feature.icon;
@@ -393,25 +228,23 @@ export default function AboutPage() {
 
               return (
                 <article
-                  key={feature.title.en}
+                  key={feature.title}
                   className={`flex min-w-0 flex-col overflow-hidden rounded-[20px] border p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg ${style.card}`}
                 >
-                  {/* CARD HEADING */}
                   <div className="mb-4 flex min-h-[52px] items-center gap-3">
                     <div className={`flex size-12 shrink-0 items-center justify-center rounded-[16px] ${style.icon}`}>
                       <Icon size={23} />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold leading-[2] text-slate-900 dark:text-white">
-                        {feature.title[language]}
+                      <h3 className="text-sm font-bold leading-6 text-slate-900 dark:text-white">
+                        {feature.title}
                       </h3>
-                      <p className="text-[11px] leading-[2.1] text-slate-500 dark:text-slate-400">
-                        {feature.subtitle[language]}
+                      <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+                        {feature.subtitle}
                       </p>
                     </div>
                   </div>
 
-                  {/* PHOTO: FULL ORIGINAL IMAGE, NO CROPPING */}
                   <div className="relative flex h-[175px] items-center justify-center overflow-hidden rounded-[16px] border border-black/5 bg-white dark:border-white/10 dark:bg-slate-900 sm:h-[165px] xl:h-[175px]">
                     <img
                       src={feature.image}
@@ -421,28 +254,20 @@ export default function AboutPage() {
                     />
                   </div>
 
-                  {/* FEATURE POINTS */}
                   <div className="my-4 flex-1 space-y-2">
-                    {feature.points[language].map((point, index) => (
-                      <div key={index} className="flex items-start gap-2">
-                        <Check
-                          size={15}
-                          className={`mt-1 shrink-0 ${style.check}`}
-                          strokeWidth={2.5}
-                        />
-                        <p className="text-xs leading-[2.2] text-slate-600 dark:text-slate-300">
-                          {point}
-                        </p>
+                    {feature.points.map((point) => (
+                      <div key={point} className="flex items-start gap-2">
+                        <Check size={15} className={`mt-1 shrink-0 ${style.check}`} strokeWidth={2.5} />
+                        <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">{point}</p>
                       </div>
                     ))}
                   </div>
 
-                  {/* ACTION BUTTON */}
                   <Link
                     href={feature.href}
                     className={`mt-auto flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white transition ${style.button}`}
                   >
-                    {feature.button[language]}
+                    {feature.button}
                     <ArrowRight size={15} />
                   </Link>
                 </article>
@@ -460,28 +285,18 @@ export default function AboutPage() {
               <LockKeyhole size={24} className="text-cyan-300" />
             </div>
             <div className="max-w-3xl">
-              <p className="text-xs font-bold tracking-wider text-cyan-300">
-                {content.privacyLabel}
-              </p>
-              <h2 className="mt-2 text-xl font-bold leading-[2]">
-                {content.privacyTitle}
-              </h2>
-              <p className="mt-2 text-sm leading-[2.3] text-slate-300">
-                {content.privacyDescription}
-              </p>
+              <p className="text-xs font-bold tracking-wider text-cyan-300">{content.privacyLabel}</p>
+              <h2 className="mt-2 text-xl font-bold leading-8">{content.privacyTitle}</h2>
+              <p className="mt-2 text-sm leading-7 text-slate-300">{content.privacyDescription}</p>
             </div>
-            <ShieldCheck
-              size={52}
-              strokeWidth={1}
-              className="hidden shrink-0 text-white/25 sm:ml-auto sm:block"
-            />
+            <ShieldCheck size={52} strokeWidth={1} className="hidden shrink-0 text-white/25 sm:ml-auto sm:block" />
           </div>
         </div>
       </section>
 
       {/* FOOTER */}
       <footer className="border-t border-slate-200 px-5 py-5 text-center dark:border-slate-800">
-        <p className="text-xs leading-[2] text-slate-500 dark:text-slate-400">
+        <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">
           © {new Date().getFullYear()} {content.footer}. All rights reserved.
         </p>
       </footer>
