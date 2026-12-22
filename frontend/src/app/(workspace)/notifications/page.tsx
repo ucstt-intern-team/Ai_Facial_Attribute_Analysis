@@ -26,6 +26,7 @@ import {
   Trash2,
   UserMinus,
   UserPlus,
+  UserRoundPen,
 } from "lucide-react";
 
 import type {
@@ -119,6 +120,21 @@ function getNotificationIcon(notification: NotificationRow) {
       Icon: ShieldCheck,
       iconClass: "text-violet-700 dark:text-violet-300",
       bgClass: "bg-violet-50 dark:bg-violet-950",
+    };
+  }
+
+  // Profile Updated - Blue
+  if (
+    event.includes("profile_updated") ||
+    event.includes("profile_changed") ||
+    event.includes("profile_picture_updated") ||
+    event.includes("username_changed") ||
+    event.includes("avatar_updated")
+  ) {
+    return {
+      Icon: UserRoundPen,
+      iconClass: "text-blue-700 dark:text-blue-300",
+      bgClass: "bg-blue-50 dark:bg-blue-950",
     };
   }
 

@@ -312,7 +312,7 @@ export default function ProfileEditor({ displayName, email, role, avatarUrl, bus
 
         <div className="rounded-lg border border-slate-100 bg-slate-50 px-3.5 py-3 text-xs leading-5 text-slate-500">
           Access role: <span className="font-semibold capitalize text-slate-700">{role}</span> · Email: <span className="font-medium text-slate-700">{email}</span>
-          <span className="mt-1 block">To change your email, use the verified email-change flow. To update your face data, use Face Enrollment.</span>
+          <span className="mt-1 block">To update your face data, use Face Enrollment.</span>
         </div>
 
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs leading-5 text-rose-700">{error}</p>}

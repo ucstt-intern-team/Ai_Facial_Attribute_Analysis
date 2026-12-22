@@ -706,7 +706,7 @@ export default function FaceRecognization() {
                 className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Trash2 size={16} />
-                Delete selected{selectedHistoryIds.length ? ` (${selectedHistoryIds.length})` : ""}
+                Delete {selectedHistoryIds.length ? ` (${selectedHistoryIds.length})` : ""}
               </button>
             </div>
 
