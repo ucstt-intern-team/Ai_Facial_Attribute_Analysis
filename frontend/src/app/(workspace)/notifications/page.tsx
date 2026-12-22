@@ -526,7 +526,7 @@ export default function NotificationsPage() {
 
             {bulkDeleting
               ? "Deleting..."
-              : `Delete selected (${selectedVisibleNotifications.length})`}
+              : `Delete  (${selectedVisibleNotifications.length})`}
           </button>
 
         </div>
@@ -769,7 +769,7 @@ export default function NotificationsPage() {
       {/* Bulk Delete Confirmation */}
       {showBulkDeleteConfirm && (
         <ConfirmDeleteDialog
-          title="Delete selected notifications?"
+          title="Delete notifications?"
           message={
             <>
               You are about to permanently delete{" "}
