@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   addDays,
   format,
@@ -41,9 +41,11 @@ import {
 } from "@/components/ui";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { Pagination } from "@/components/ui/pagination";
 import { useWorkspacePage } from "../_components/workspace-page-context";
 
 type Filter = "all" | NotificationCategory;
+const NOTIFICATIONS_PER_PAGE = 5;
 
 // --------------------------------------------------
 // Notification Icon Helper
@@ -193,6 +195,7 @@ export default function NotificationsPage() {
   } = useWorkspacePage();
 
   const [filter, setFilter] = useState<Filter>("all");
+  const [page, setPage] = useState(1);
 
   const [preview, setPreview] =
     useState<NotificationRow | null>(null);
@@ -236,6 +239,17 @@ export default function NotificationsPage() {
       );
     });
   }, [activeFilter, scopedNotifications]);
+
+  const pageCount = Math.max(1, Math.ceil(visibleNotifications.length / NOTIFICATIONS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const pageNotifications = visibleNotifications.slice(
+    (currentPage - 1) * NOTIFICATIONS_PER_PAGE,
+    currentPage * NOTIFICATIONS_PER_PAGE,
+  );
+
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
 
   // Only count selected notifications that are visible in this tab.
   const selectedVisibleNotifications = useMemo(() => {
@@ -441,6 +455,7 @@ export default function NotificationsPage() {
   function handleFilterChange(value: Filter) {
     setFilter(value);
     setSelectedIds([]);
+    setPage(1);
   }
 
   return (
@@ -597,7 +612,7 @@ export default function NotificationsPage() {
 
         <ul className="flex-1 divide-y divide-slate-100 dark:divide-slate-800">
 
-          {visibleNotifications.map((notification) => {
+          {pageNotifications.map((notification) => {
             const {
               Icon,
               iconClass,
@@ -753,10 +768,18 @@ export default function NotificationsPage() {
       )}
 
       {/* Footer */}
-      <footer className="border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-[10px] text-slate-500 sm:px-8 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-        Showing {visibleNotifications.length}{" "}
-        {visibleNotifications.length === 1 ? "alert" : "alerts"} from the last 15 days.
-      </footer>
+      <div className="bg-slate-50/70 dark:bg-slate-900">
+        <Pagination
+          page={currentPage}
+          pageSize={NOTIFICATIONS_PER_PAGE}
+          totalItems={visibleNotifications.length}
+          itemLabel={visibleNotifications.length === 1 ? "alert" : "alerts"}
+          onPageChange={setPage}
+        />
+        <p className="px-5 pb-3 text-[10px] text-slate-500 sm:px-8 dark:text-slate-400">
+          Alerts are shown from the last 15 days.
+        </p>
+      </div>
 
       {/* Preview Modal */}
       {preview && (

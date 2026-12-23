@@ -5,10 +5,12 @@ import type { LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Avatar, EmptyState, IconButton, PrimaryButton, SearchBox } from "@/components/ui";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Pagination } from "@/components/ui/pagination";
 import { formatDate } from "@/lib/utils";
 import type { AppRole, UserRow } from "@/types";
 import { useWorkspacePage } from "../_components/workspace-page-context";
+
+const USERS_PER_PAGE = 5;
 
 export default function IdentityRegistryPage() {
   const {
@@ -26,7 +28,8 @@ export default function IdentityRegistryPage() {
   const onSetRole = onSetUserRole;
 
   const [search, setSearch] = useState("");
-  const visibleUsers = useMemo(() => {
+  const [page, setPage] = useState(1);
+  const filteredUsers = useMemo(() => {
     const normalize = (value: string) =>
       value
         .normalize("NFKC")
@@ -38,6 +41,16 @@ export default function IdentityRegistryPage() {
       (user) => !term || normalize(`${user.name}${user.email}`).includes(term),
     );
   }, [users, search]);
+  const pageCount = Math.max(1, Math.ceil(filteredUsers.length / USERS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const pageUsers = filteredUsers.slice(
+    (currentPage - 1) * USERS_PER_PAGE,
+    currentPage * USERS_PER_PAGE,
+  );
+
+  useEffect(() => {
+    if (page > pageCount) setPage(pageCount);
+  }, [page, pageCount]);
 
   if (role !== "admin") {
     return (
@@ -50,9 +63,9 @@ export default function IdentityRegistryPage() {
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm shadow-slate-200/20 dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/20">
-      <div className="flex flex-col gap-4 border-b border-slate-100 bg-white px-5 py-4 dark:border-slate-700 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="flex flex-wrap items-center gap-3"><p className="text-xs font-medium text-slate-500 dark:text-slate-300">{users.length} {users.length === 1 ? "user" : "users"} in your directory</p><PrimaryButton onClick={onCreate}><Plus size={15} /> Add user</PrimaryButton></div><SearchBox value={search} onChange={setSearch} placeholder="Search name or email" /></div>
-      {visibleUsers.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead className="bg-slate-100 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-600 dark:bg-slate-800 dark:text-slate-200"><tr><th className="px-6 py-3.5">User</th><th className="px-4 py-3.5">Email address</th><th className="px-4 py-3.5">Role</th><th className="px-4 py-3.5">Added</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-700">{visibleUsers.map((user) => <UserRow key={user.id} user={user} onUpdate={() => onUpdate(user)} onDelete={() => onDelete(user)} onSetRole={(role) => onSetRole(user, role)} />)}</tbody></table></div> : <EmptyState title={users.length ? "No matching users" : "Your directory is empty"} detail={users.length ? "Try a different name or email." : "Use Add user above to add someone to this workspace."} />}
-      <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3.5 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-300 sm:px-6"><span>Showing {visibleUsers.length} of {users.length} users</span>{loading && <span role="status" aria-label="Refreshing user registry"><span className="sr-only">Refreshing user registry</span><Skeleton className="h-3 w-16" /></span>}</div>
+      <div className="flex flex-col gap-4 border-b border-slate-100 bg-white px-5 py-4 dark:border-slate-700 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between sm:px-6"><div className="flex flex-wrap items-center gap-3"><p className="text-xs font-medium text-slate-500 dark:text-slate-300">{users.length} {users.length === 1 ? "user" : "users"} in your directory</p><PrimaryButton onClick={onCreate}><Plus size={15} /> Add user</PrimaryButton></div><SearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search name or email" /></div>
+      {pageUsers.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead className="bg-slate-100 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-600 dark:bg-slate-800 dark:text-slate-200"><tr><th className="px-6 py-3.5">User</th><th className="px-4 py-3.5">Email address</th><th className="px-4 py-3.5">Role</th><th className="px-4 py-3.5">Added</th><th className="px-5 py-3.5 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-700">{pageUsers.map((user) => <UserRow key={user.id} user={user} onUpdate={() => onUpdate(user)} onDelete={() => onDelete(user)} onSetRole={(role) => onSetRole(user, role)} />)}</tbody></table></div> : <EmptyState title={users.length ? "No matching users" : "Your directory is empty"} detail={users.length ? "Try a different name or email." : "Use Add user above to add someone to this workspace."} />}
+      <Pagination page={currentPage} pageSize={USERS_PER_PAGE} totalItems={filteredUsers.length} itemLabel={filteredUsers.length === 1 ? "user" : "users"} onPageChange={setPage} loading={loading} />
     </section>
   );
 }
