@@ -8,7 +8,6 @@ import {
   ScanFace,
   ShieldCheck,
   UserPlus,
-  Video,
   Sparkles,
   Eye,
   LockKeyhole,
@@ -66,22 +65,6 @@ const features = [
     button: "Try Matching",
     href: "/facematching",
   },
-  {
-    title: "Video Search",
-    subtitle: "Find a face in a video",
-    points: [
-      "Search for a face in a video",
-      "Analyze selected video frames",
-      "Find potential matches",
-      "View matching timestamps",
-    ],
-    image: "https://i.blogs.es/48ade8/sistema-de-vigilancia-chino/1200_900.jpg",
-    imageAlt: "Video surveillance interface showing detected faces and matching records",
-    icon: Video,
-    color: "orange",
-    button: "Try Video Search",
-    href: "/videosearch",
-  },
 ];
 
 const colorStyles = {
@@ -103,12 +86,6 @@ const colorStyles = {
     check: "text-emerald-600 dark:text-emerald-400",
     button: "bg-emerald-600 hover:bg-emerald-700",
   },
-  orange: {
-    card: "border-orange-100 bg-orange-50/70 dark:border-orange-900/50 dark:bg-orange-950/20",
-    icon: "bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400",
-    check: "text-orange-600 dark:text-orange-400",
-    button: "bg-orange-600 hover:bg-orange-700",
-  },
 };
 
 const content = {
@@ -116,11 +93,11 @@ const content = {
   heroTitle: "Face tools in one place.",
   heroHighlight: "Made easier to use.",
   heroDescription:
-    "FaceBridge brings face enrollment, photo review, face matching, and video search together in one workspace.",
+    "FaceBridge brings face enrollment, photo review, and face matching together in one workspace.",
   whyLabel: "WHAT IT HELPS WITH",
   whyTitle: "A clearer way to work with face images",
   whyDescription:
-    "Use one workspace to set up a face profile, review photos, compare faces, and look for a person in selected video frames.",
+    "Use one workspace to set up a face profile, review photos, and compare faces.",
   whySecond:
     "Administrators can manage user access, while each signed-in person can work with their own face profile and activity.",
   featureTitle: "Tools in FaceBridge",
@@ -221,7 +198,7 @@ export default function AboutPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {features.map((feature) => {
               const Icon = feature.icon;
               const style = colorStyles[feature.color as keyof typeof colorStyles];
