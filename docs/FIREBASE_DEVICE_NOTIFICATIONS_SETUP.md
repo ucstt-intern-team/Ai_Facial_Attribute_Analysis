@@ -1,24 +1,73 @@
-# FaceBridge Firebase device notifications setup
+# FaceBridge Firebase Device Notifications
+# FaceBridge Firebase စက်ပစ္စည်း Notification တပ်ဆင်နည်း
 
-The Notifications page keeps its current Supabase in-app history. Firebase Cloud Messaging (FCM) adds browser/device alerts for those same saved notifications. Each signed-in user enables notifications separately on each browser/device.
+This guide explains how to connect Firebase Cloud Messaging (FCM) to FaceBridge from the beginning, configure the credentials, enable device notifications, and check common errors. The Myanmar guide follows the English guide below.
 
-## 1. Create a Firebase project and register the web app
+ဤလမ်းညွှန်တွင် Firebase Cloud Messaging (FCM) ကို FaceBridge နှင့် အစမှအဆုံး ချိတ်ဆက်ပုံ၊ credential များထည့်ပုံ၊ စက်ပစ္စည်း notification ဖွင့်ပုံနှင့် ဖြစ်တတ်သော error များစစ်ဆေးပုံကို ရှင်းပြထားသည်။ အောက်တွင် အင်္ဂလိပ်လမ်းညွှန်ပြီးနောက် မြန်မာဘာသာလမ်းညွှန်ကို ဖတ်နိုင်သည်။
 
-1. Open the [Firebase Console](https://console.firebase.google.com/) and create or select a project.
-2. In **Project settings → General → Your apps**, add a **Web app**. Give it a name such as `FaceBridge Web`.
-3. Copy the web app values (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, and `appId`). These are the public web configuration values.
-4. In **Project settings → Cloud Messaging → Web configuration**, create a **Web Push certificate key pair** and copy the public VAPID key. Firebase's web setup guide explains these values and the HTTPS requirement: [Get started with FCM for web](https://firebase.google.com/docs/cloud-messaging/web/get-started).
-5. If Firebase asks, enable the **Firebase Cloud Messaging API** and **Firebase Installations API** for this Google Cloud project.
+---
 
-## 2. Create the server credential
+## English guide
 
-1. In Firebase **Project settings → Service accounts**, select **Generate new private key** and download the JSON file.
-2. Keep that JSON private. Do not put it in a `NEXT_PUBLIC_...` variable, commit it to Git, paste it in chat, or include it in client code.
-3. Add the JSON contents as one line in `frontend/.env` under `FIREBASE_SERVICE_ACCOUNT_JSON`. The code also accepts escaped `\\n` sequences in the private key.
+### What this feature does
 
-## 3. Add the environment values
+- Supabase continues to store FaceBridge notification history.
+- Firebase Cloud Messaging delivers a browser or device alert for a saved notification.
+- Each user must enable alerts separately on each browser or device.
+- FaceBridge sends push requests from its Next.js server using the Firebase Admin SDK. Choose **Node.js** in the Firebase Admin SDK page; the Python face-recognition service does not send these notifications.
+- This is web push. It is separate from Brevo and Supabase SMTP, which send OTP, reset, and invitation emails.
 
-Edit `frontend/.env` (the Next.js app reads its environment from the `frontend` folder) and add these entries, using values from your own Firebase project:
+### Before you start
+
+- You need access to the Firebase project and Supabase project used by FaceBridge.
+- The Next.js app uses `frontend/.env`. Keep the Firebase service-account JSON in that file only as a server variable. Never commit it or send it to anyone.
+- The browser must open FaceBridge at `http://localhost:3000` or an HTTPS URL. A plain `http://192.168...` LAN address cannot run the required service worker.
+
+### 1. Create or select a Firebase project
+
+1. Open the [Firebase Console](https://console.firebase.google.com/).
+2. Create a project or select the Firebase project you will use for FaceBridge.
+3. Keep the Firebase project ID in mind. The Web app configuration and service-account JSON must belong to this same project.
+
+### 2. Register the FaceBridge Web app
+
+1. Open **Project settings → General → Your apps**.
+2. Select **Add app**, then select the Web `</>` icon.
+3. Give the app a name such as `FaceBridge Web` and register it.
+4. Copy these values from the Web app configuration:
+   - `apiKey`
+   - `authDomain`
+   - `projectId`
+   - `messagingSenderId`
+   - `appId`
+
+These Web configuration values are used by the browser. They are not the service-account private key.
+
+### 3. Create the Web Push VAPID key
+
+1. Open **Project settings → Cloud Messaging**.
+2. Find **Web configuration → Web Push certificates**.
+3. Select **Generate key pair** and copy the public key.
+4. If Firebase asks, enable the Firebase Cloud Messaging and Firebase Installations APIs for the project.
+
+The public key goes into `NEXT_PUBLIC_FIREBASE_VAPID_KEY`. It must come from the same Firebase project as the Web app and service account. See [Firebase Web setup](https://firebase.google.com/docs/cloud-messaging/web/get-started).
+
+### 4. Download a Firebase service-account key
+
+1. Open **Project settings → Service accounts**.
+2. The Admin SDK code sample may offer Node.js, Python, Java, or Go. Select **Node.js** because FaceBridge sends push notifications from its Next.js server.
+3. Select **Generate new private key** and download the JSON file. Keep it outside the project folder, for example in `Downloads`.
+4. Do not add this JSON file to Git, do not put it in an `env.example` file, and do not use a `NEXT_PUBLIC_` variable for it. It contains a private credential.
+
+### 5. Put the Firebase configuration in `frontend/.env`
+
+From the repository root `D:\AI-Face-deepfaces`, open the correct file:
+
+```powershell
+notepad .\frontend\.env
+```
+
+Do not use a doubled slash or a trailing slash. Keep the existing Supabase values. Add the following Firebase values on separate lines, replacing each example with values from your own Firebase project:
 
 ```env
 NEXT_PUBLIC_FIREBASE_API_KEY=your-web-api-key
@@ -27,38 +76,203 @@ NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project-id
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
 NEXT_PUBLIC_FIREBASE_APP_ID=your-web-app-id
 NEXT_PUBLIC_FIREBASE_VAPID_KEY=your-public-vapid-key
-FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"your-project-id","private_key_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n","client_email":"...","client_id":"..."}
+FIREBASE_SERVICE_ACCOUNT_JSON=
 ```
 
-Use the actual downloaded service-account JSON for the last line. Do not use the example text as a credential. Restart the development server after changing environment variables.
+The final variable must contain the **complete service-account JSON on one physical line**. Do not paste the formatted, multi-line JSON directly into `.env`. If it is split across lines, Next.js may read only the opening `{` and the push API will return a 502 error.
 
-## 4. Create the Supabase device table
+To compact the downloaded JSON and copy the complete environment line to the clipboard, update the path below to the actual downloaded filename and run these commands in PowerShell:
 
-1. Open your FaceBridge project in Supabase.
+```powershell
+$serviceAccountPath = "C:\Users\User\Downloads\your-service-account-file.json"
+$serviceAccountJson = Get-Content -LiteralPath $serviceAccountPath -Raw | ConvertFrom-Json | ConvertTo-Json -Compress
+Set-Clipboard -Value "FIREBASE_SERVICE_ACCOUNT_JSON=$serviceAccountJson"
+```
+
+Return to Notepad, go to the end of `frontend/.env`, create a new line, and press `Ctrl + V`. The pasted line should start with `FIREBASE_SERVICE_ACCOUNT_JSON={` and continue all the way to the final `}` without pressing Enter inside it. Save with `Ctrl + S`.
+
+The `NEXT_PUBLIC_...` values are browser configuration. `FIREBASE_SERVICE_ACCOUNT_JSON` is server-only. Never paste the service-account line into chat or GitHub. If you want to replace the clipboard content after saving, use `Set-Clipboard -Value " "`; Windows PowerShell may reject `Set-Clipboard -Value ""` as a null value.
+
+### 6. Create the Supabase device table
+
+For an existing Supabase project:
+
+1. Open the FaceBridge project in Supabase.
 2. Go to **SQL Editor → New query**.
-3. Copy and run [`backend/supabase/notification-devices.sql`](../backend/supabase/notification-devices.sql).
+3. Open [`backend/supabase/notification-devices.sql`](../backend/supabase/notification-devices.sql), copy all of its SQL, paste it into the SQL Editor, and select **Run**.
+4. Confirm the query succeeds.
 
-This table links a Firebase Installation ID (FID) to the signed-in Supabase user. Row-level access is blocked for browser roles; the authenticated Next.js server uses the existing service-role key.
+The main [`backend/supabase/setup.sql`](../backend/supabase/setup.sql) also includes this table for a fresh database setup. The table privately maps Firebase Installation IDs to FaceBridge users; browser clients do not get direct access to it.
 
-## 5. Start the app and turn it on
+### 7. Restart the app
 
-From the repository root, run:
+Next.js reads environment values when it starts. After saving `frontend/.env`, stop the running development server with `Ctrl + C`. From the repository root, start it again:
 
 ```powershell
 npm run dev
 ```
 
-Open `http://localhost:3000` or the app's HTTPS ngrok URL, sign in, and visit **Notifications**. Select **Enable device alerts** and allow the browser permission prompt. Firebase web push requires a secure context: localhost is allowed for development, and a public ngrok URL must use HTTPS. A plain `http://192.168...` address is not a secure context for service workers.
+If Firebase values are configured, opening `http://localhost:3000/firebase-messaging-sw.js` should return JavaScript. If it says the Firebase client configuration is missing, check the six `NEXT_PUBLIC_FIREBASE_...` lines and restart Next.js again.
 
-## 6. Try a notification
+### 8. Enable notifications in FaceBridge
 
-Trigger an existing FaceBridge event that writes an alert, such as a successful sign-in, face profile update, or admin workspace event. Leave the app open to see a foreground browser alert, then test again with the tab in the background. The saved alert should still appear in the in-app Notifications page either way.
+1. Open FaceBridge at `http://localhost:3000` or its HTTPS ngrok URL and sign in.
+2. Go to **Notifications**.
+3. Select **Enable device alerts**.
+4. When the browser asks, choose **Allow**.
+5. Trigger an event that creates a FaceBridge notification, such as a sign-in or face-profile update.
+6. Test once with FaceBridge open and again with the tab in the background. The notification history remains in the FaceBridge Notifications page.
 
-Firebase background delivery runs in the root service worker at `/firebase-messaging-sw.js`; foreground delivery uses the active page listener. This follows Firebase's [web message receive guide](https://firebase.google.com/docs/cloud-messaging/web/receive-messages). The Next.js server sends notifications with the Firebase Admin SDK, as described in [Send messages with the Admin SDK](https://firebase.google.com/docs/cloud-messaging/send/admin-sdk).
+If the ngrok URL changes, the new URL is a different site origin; enable notifications again on that address if needed. Push delivery also depends on the browser/device allowing notifications and being able to connect to the internet.
 
-## Notes
+### Troubleshooting
 
-- The user must opt in per browser/device. The app does not request notification permission automatically.
-- No Firebase database webhook is needed. FaceBridge sends an FCM request directly after saving each notification, so a changing ngrok URL does not need to be copied into a Firebase or Supabase webhook setting.
-- Push cannot arrive if the browser has blocked notifications, the browser/device is offline, the FID was removed, or Firebase project credentials are incomplete. Use the app's **Turn off device alerts** control to unregister a browser.
-- For a hosted deployment, set the same environment variables in the hosting provider's server environment and redeploy. Never expose the service-account JSON to the browser.
+| What you see | What to check |
+| --- | --- |
+| “Add Firebase web settings” | Check all six `NEXT_PUBLIC_FIREBASE_...` values in `frontend/.env`, then restart Next.js. |
+| “Could not deliver this device notification. Check Firebase server setup.” | Check that `FIREBASE_SERVICE_ACCOUNT_JSON` is valid JSON on one line, has `project_id`, `client_email`, and `private_key`, and belongs to the same project as the Web app. Restart Next.js. Read the server terminal error for the exact provider problem. |
+| Device registration fails or the browser never asks permission | Check the VAPID key, Firebase Cloud Messaging/Installations API, HTTPS or localhost, and the browser's site notification permission. |
+| API reports the device table is missing | Run `backend/supabase/notification-devices.sql` in the Supabase SQL Editor. |
+| Notification appears in FaceBridge but not on the device | Confirm that **Turn off device alerts** is shown (meaning this browser is enabled), that notifications are allowed by the browser/OS, and that the device is online. |
+
+Do not share your `.env` contents or service-account JSON when asking for help. Share only the error text from the Next.js terminal, with credentials removed.
+
+---
+
+## မြန်မာဘာသာ လမ်းညွှန်
+
+### ဒီလုပ်ဆောင်ချက်က ဘာလုပ်ပေးသလဲ
+
+- Supabase က FaceBridge notification မှတ်တမ်းတွေကို ဆက်လက်သိမ်းဆည်းပေးသည်။
+- Firebase Cloud Messaging (FCM) က သိမ်းပြီးသား notification အတွက် browser သို့မဟုတ် device ပေါ်မှာ alert ပြပေးသည်။
+- အသုံးပြုသူတစ်ဦးချင်းစီသည် browser/device တစ်ခုစီမှာ notification ကို သီးခြားဖွင့်ပေးရသည်။
+- Push notification ပို့ခြင်းကို FaceBridge ၏ Next.js server က Firebase Admin SDK ဖြင့်လုပ်သည်။ ထို့ကြောင့် Firebase Admin SDK စာမျက်နှာတွင် **Node.js** ကိုရွေးပါ။ Python face-recognition service က ဒီ notification ကို ပို့တာမဟုတ်ပါ။
+- ဒီ Web push လုပ်ဆောင်ချက်သည် Brevo/Supabase SMTP နှင့် မတူပါ။ OTP၊ password reset နှင့် invitation email များကို SMTP က ဆက်လက်ပို့ပေးသည်။
+
+### မစခင် သိထားရန်
+
+- FaceBridge သုံးနေသော Firebase Project နှင့် Supabase Project ကို ဝင်ရောက်ခွင့်ရှိရမည်။
+- Next.js app က `frontend/.env` ဖိုင်မှ environment တန်ဖိုးများကို ဖတ်သည်။ Firebase service-account JSON ကို server-only variable ထဲတွင်သာထားပါ။ Git ထဲမတင်ပါနှင့်၊ အခြားသူထံမပို့ပါနှင့်။
+- Browser မှ FaceBridge ကို `http://localhost:3000` သို့မဟုတ် HTTPS လိပ်စာဖြင့်ဖွင့်ပါ။ `http://192.168...` ကဲ့သို့ HTTP LAN လိပ်စာတွင် လိုအပ်သော service worker မလုပ်နိုင်ပါ။
+
+### ၁။ Firebase Project ဖန်တီးပါ သို့မဟုတ် ရွေးပါ
+
+1. [Firebase Console](https://console.firebase.google.com/) ကိုဖွင့်ပါ။
+2. Project အသစ်ဖန်တီးပါ သို့မဟုတ် FaceBridge အတွက်သုံးမည့် Firebase Project ကိုရွေးပါ။
+3. Project ID ကို မှတ်ထားပါ။ Web app configuration၊ VAPID key နှင့် service-account JSON တို့အားလုံးသည် **Project တစ်ခုတည်း** မှဖြစ်ရမည်။
+
+### ၂။ FaceBridge Web app ထည့်ပါ
+
+1. **Project settings → General → Your apps** သို့သွားပါ။
+2. **Add app** ကိုနှိပ်ပြီး Web `</>` icon ကိုရွေးပါ။
+3. ဥပမာ `FaceBridge Web` ဟုအမည်ပေးပြီး register လုပ်ပါ။
+4. Web app configuration ထဲမှ အောက်ပါတန်ဖိုးများကို ကူးယူထားပါ။
+   - `apiKey`
+   - `authDomain`
+   - `projectId`
+   - `messagingSenderId`
+   - `appId`
+
+ဤ Web configuration တန်ဖိုးများကို browser အသုံးပြုသည်။ ၎င်းတို့သည် service-account private key မဟုတ်ပါ။
+
+### ၃။ Web Push VAPID key ဖန်တီးပါ
+
+1. **Project settings → Cloud Messaging** ကိုဖွင့်ပါ။
+2. **Web configuration → Web Push certificates** အပိုင်းကိုရှာပါ။
+3. **Generate key pair** ကိုနှိပ်ပြီး public key ကိုကူးပါ။
+4. Firebase က Firebase Cloud Messaging API သို့မဟုတ် Firebase Installations API ကို enable လုပ်ခိုင်းပါက enable လုပ်ပါ။
+
+Public key ကို `NEXT_PUBLIC_FIREBASE_VAPID_KEY` ထဲထည့်ရမည်။ ဒီ key သည် Web app နှင့် service account တို့သုံးသော Firebase Project တစ်ခုတည်းမှဖြစ်ရမည်။ အသေးစိတ်ကို [Firebase Web setup](https://firebase.google.com/docs/cloud-messaging/web/get-started) တွင်ကြည့်နိုင်သည်။
+
+### ၄။ Firebase service-account JSON key ကို download လုပ်ပါ
+
+1. **Project settings → Service accounts** ကိုဖွင့်ပါ။
+2. Firebase Admin SDK code sample တွင် Node.js၊ Python၊ Java၊ Go ရွေးစရာများပြနိုင်သည်။ FaceBridge notification ပို့ခြင်းက Next.js server မှလုပ်သောကြောင့် **Node.js** ကိုရွေးပါ။
+3. **Generate new private key** ကိုနှိပ်ပြီး JSON ဖိုင်ကို download လုပ်ပါ။ ဥပမာ `Downloads` ထဲမှာထားပါ—Project folder ထဲမထားပါနှင့်။
+4. JSON ဖိုင်ကို Git ထဲမတင်ပါနှင့်၊ `env.example` ထဲမထည့်ပါနှင့်၊ `NEXT_PUBLIC_` variable ထဲလည်း မထည့်ပါနှင့်။ ထိုဖိုင်ထဲတွင် လျှို့ဝှက် server credential ပါသည်။
+
+### ၅။ Firebase တန်ဖိုးများကို `frontend/.env` ထဲထည့်ပါ
+
+Project root `D:\AI-Face-deepfaces` မှ PowerShell ကိုသုံးပြီး မှန်ကန်သောဖိုင်ကိုဖွင့်ပါ။
+
+```powershell
+notepad .\frontend\.env
+```
+
+လမ်းကြောင်းအလယ်မှာ `\\` နှစ်ထပ်မရေးပါနှင့်။ အဆုံးမှာ `\` ထပ်မထည့်ပါနှင့်။ ရှိပြီးသား Supabase တန်ဖိုးများကိုမဖျက်ဘဲ Firebase အတွက် အောက်ပါလိုင်းများကို သီးခြားထည့်ပါ။ နမူနာတန်ဖိုးများကို မိမိ Firebase Project မှရသောတန်ဖိုးများဖြင့် အစားထိုးပါ။
+
+```env
+NEXT_PUBLIC_FIREBASE_API_KEY=Firebase_Web_app_apiKey
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project-id.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project-id
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
+NEXT_PUBLIC_FIREBASE_APP_ID=your-web-app-id
+NEXT_PUBLIC_FIREBASE_VAPID_KEY=your-public-vapid-key
+FIREBASE_SERVICE_ACCOUNT_JSON=
+```
+
+နောက်ဆုံး variable ထဲတွင် service-account JSON **အပြည့်အစုံကို တကယ့်လိုင်းတစ်ကြောင်းတည်း** ထည့်ရမည်။ လိုင်းများစွာခွဲထားသော JSON ကို `.env` ထဲ တိုက်ရိုက် paste မလုပ်ပါနှင့်။ လိုင်းများစွာဖြစ်နေလျှင် Next.js က အဖွင့် `{` တစ်ခုတည်းကိုသာ ဖတ်နိုင်ပြီး push API က 502 ပြန်ပေးနိုင်သည်။
+
+Download လုပ်ထားသော JSON ဖိုင်ကို တစ်ကြောင်းတည်းဖြစ်အောင်ပြင်ပြီး clipboard ထဲကူးရန် အောက်ပါ PowerShell command များကိုသုံးပါ။ ပထမလိုင်းတွင် ဖိုင်နာမည်ကို ကိုယ့်ဖိုင်အမည်ဖြင့် အစားထိုးပါ။
+
+```powershell
+$serviceAccountPath = "C:\Users\User\Downloads\your-service-account-file.json"
+$serviceAccountJson = Get-Content -LiteralPath $serviceAccountPath -Raw | ConvertFrom-Json | ConvertTo-Json -Compress
+Set-Clipboard -Value "FIREBASE_SERVICE_ACCOUNT_JSON=$serviceAccountJson"
+```
+
+ပြီးလျှင် Notepad ပြန်သွားပါ။ `frontend/.env` ဖိုင်၏အဆုံးကိုသွားပြီး လိုင်းအသစ်လုပ်ကာ `Ctrl + V` နှိပ်ပါ။ Paste လုပ်လာသောလိုင်းသည် `FIREBASE_SERVICE_ACCOUNT_JSON={` ဖြင့်စပြီး နောက်ဆုံး `}` အထိ **တကယ့်လိုင်းတစ်လိုင်းတည်း** ဖြစ်ရမည်။ JSON အလယ်တွင် `Enter` မနှိပ်ပါနှင့်။ `Ctrl + S` နှိပ်ပြီးသိမ်းပါ။
+
+`NEXT_PUBLIC_...` တန်ဖိုးများသည် browser configuration ဖြစ်သည်။ `FIREBASE_SERVICE_ACCOUNT_JSON` သည် server-only ဖြစ်သည်။ Service-account လိုင်းကို chat သို့မဟုတ် GitHub ထဲ မပို့ပါနှင့်။ သိမ်းပြီးနောက် clipboard ထဲကအကြောင်းအရာကို အစားထိုးရှင်းလိုပါက `Set-Clipboard -Value " "` ကိုသုံးပါ။ Windows PowerShell သည် `Set-Clipboard -Value ""` အလွတ်တန်ဖိုးကို null ဟုသတ်မှတ်ပြီး error ပြနိုင်သည်။
+
+### ၆။ Supabase device table ဖန်တီးပါ
+
+ရှိပြီးသား Supabase Project အတွက်—
+
+1. Supabase Dashboard မှ FaceBridge Project ကိုဖွင့်ပါ။
+2. **SQL Editor → New query** ကိုရွေးပါ။
+3. [`backend/supabase/notification-devices.sql`](../backend/supabase/notification-devices.sql) ဖိုင်ကိုဖွင့်ပြီး SQL အားလုံးကိုကူးပါ။ SQL Editor ထဲ paste လုပ်ပြီး **Run** ကိုနှိပ်ပါ။
+4. SQL အောင်မြင်ကြောင်း ရလဒ်ကိုစစ်ပါ။
+
+Database အသစ်တည်ဆောက်ရာတွင် [`backend/supabase/setup.sql`](../backend/supabase/setup.sql) ထဲမှာလည်း ဒီ table ပါဝင်သည်။ ဒီ table က Firebase Installation ID ကို FaceBridge user နှင့် သီးသန့်ချိတ်ဆက်သိမ်းဆည်းပေးပြီး browser client ကို တိုက်ရိုက်ဝင်ခွင့်မပေးထားပါ။
+
+### ၇။ App ကို restart လုပ်ပါ
+
+Next.js သည် server စတင်ချိန်တွင် environment တန်ဖိုးများကို ဖတ်သည်။ `frontend/.env` သိမ်းပြီးနောက် လက်ရှိ development server terminal မှာ `Ctrl + C` နှိပ်ပြီးပိတ်ပါ။ Project root မှ ပြန်စတင်ပါ။
+
+```powershell
+npm run dev
+```
+
+Firebase config ထည့်ပြီးသားဆိုရင် browser မှာ `http://localhost:3000/firebase-messaging-sw.js` ကိုဖွင့်သောအခါ JavaScript ပြရမည်။ Firebase client configuration မရှိကြောင်းပြပါက `NEXT_PUBLIC_FIREBASE_...` လိုင်းခြောက်လိုင်းကိုစစ်ပြီး Next.js ကိုပြန်စတင်ပါ။
+
+### ၈။ FaceBridge မှာ notification ဖွင့်ပြီး စမ်းသပ်ပါ
+
+1. FaceBridge ကို `http://localhost:3000` သို့မဟုတ် HTTPS ngrok URL မှဖွင့်ပြီး sign in လုပ်ပါ။
+2. **Notifications** စာမျက်နှာကိုသွားပါ။
+3. **Enable device alerts** ကိုနှိပ်ပါ။
+4. Browser က permission တောင်းလာပါက **Allow** ကိုရွေးပါ။
+5. Sign in လုပ်ခြင်း သို့မဟုတ် face profile ပြောင်းခြင်းကဲ့သို့ FaceBridge notification ဖန်တီးပေးသောလုပ်ဆောင်ချက်ကို စမ်းပါ။
+6. App ကိုဖွင့်ထားချိန်တစ်ကြိမ်၊ tab ကို background ထားချိန်တစ်ကြိမ် စမ်းပါ။ Notification မှတ်တမ်းကို FaceBridge Notifications စာမျက်နှာတွင် ဆက်ကြည့်နိုင်သည်။
+
+Ngrok URL ပြောင်းသွားလျှင် site origin အသစ်ဖြစ်သွားသောကြောင့် လိပ်စာအသစ်မှာ notification ကိုပြန်ဖွင့်ရနိုင်သည်။ Browser/OS က notification ကိုခွင့်ပြုထားခြင်းနှင့် device အင်တာနက်ချိတ်ဆက်ထားခြင်းလည်း လိုအပ်သည်။
+
+### ဖြစ်တတ်သောပြဿနာများ စစ်ဆေးနည်း
+
+| ပြဿနာ | စစ်ဆေးရန် |
+| --- | --- |
+| “Add Firebase web settings” ပြသည် | `frontend/.env` ထဲက `NEXT_PUBLIC_FIREBASE_...` လိုင်းခြောက်လိုင်းကိုစစ်ပြီး Next.js ကို restart လုပ်ပါ။ |
+| “Could not deliver this device notification. Check Firebase server setup.” ပြသည် | `FIREBASE_SERVICE_ACCOUNT_JSON` သည် JSON အပြည့်အစုံဖြစ်ပြီး တကယ့်လိုင်းတစ်လိုင်းတည်းရှိကြောင်း စစ်ပါ။ `project_id`, `client_email`, `private_key` ပါရမည်။ Web app သုံးသော Firebase Project နှင့် project တူရမည်။ Next.js ကို restart လုပ်ပြီး terminal error ကိုစစ်ပါ။ |
+| Device register မဖြစ် သို့မဟုတ် permission မမေး | VAPID key၊ Firebase Cloud Messaging/Installations API၊ HTTPS သို့မဟုတ် localhost အသုံးပြုမှုနှင့် browser site permission ကိုစစ်ပါ။ |
+| Device table မရှိကြောင်း API ကပြသည် | `backend/supabase/notification-devices.sql` ကို Supabase SQL Editor မှ Run လုပ်ပါ။ |
+| FaceBridge ထဲ notification ရှိပေမယ့် device မှာမပေါ် | **Turn off device alerts** ဆိုတဲ့ခလုတ်ပေါ်နေလျှင် ဒီ browser မှာဖွင့်ပြီးသားဖြစ်သည်။ Browser/OS permission နှင့် device internet ကိုစစ်ပါ။ |
+
+အကူအညီတောင်းရာတွင် `.env` အကြောင်းအရာ သို့မဟုတ် service-account JSON ကို မပေးပါနှင့်။ Credential မပါသော Next.js terminal error စာသားကိုသာ ပေးပါ။
+
+---
+
+## Official Firebase references / Firebase တရားဝင်လမ်းညွှန်များ
+
+- [Get started with FCM for web](https://firebase.google.com/docs/cloud-messaging/web/get-started)
+- [Receive messages in a web app](https://firebase.google.com/docs/cloud-messaging/web/receive-messages)
+- [Send messages with the Firebase Admin SDK](https://firebase.google.com/docs/cloud-messaging/send/admin-sdk)
