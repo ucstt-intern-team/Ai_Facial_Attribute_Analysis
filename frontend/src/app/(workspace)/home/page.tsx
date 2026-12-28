@@ -5,7 +5,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bell,
-  Building2,
   ContactRound,
   Fingerprint,
   Presentation,
@@ -16,6 +15,7 @@ import {
   UsersRound,
 } from "lucide-react";
 
+import { getNotificationIcon } from "@/lib/notification-icon";
 import { Avatar } from "@/components/ui";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/utils";
@@ -235,10 +235,11 @@ export default function HomePage() {
 
               {notifications.slice(0, 5).map((notification) => {
 
-                const Icon =
-                  notification.category === "security"
-                    ? ShieldAlert
-                    : Building2;
+                const {
+                  Icon,
+                  iconClass,
+                  bgClass,
+                } = getNotificationIcon(notification);
 
                 return (
                   <button
@@ -249,11 +250,7 @@ export default function HomePage() {
                   >
 
                     <span
-                      className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                        notification.category === "security"
-                          ? "bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300"
-                          : "bg-blue-50 text-blue-700 dark:bg-blue-400/10 dark:text-blue-300"
-                      }`}
+                     className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${bgClass} ${iconClass}`}
                     >
                       <Icon size={16} />
                     </span>
