@@ -32,6 +32,7 @@ export type UserRow = {
   role: AppRole;
   face_enrolled_at: string | null;
   created_at: string | null;
+  invite_status?: "pending" | "sent" | "failed" | "active";
 };
 
 export type UserInput = {
