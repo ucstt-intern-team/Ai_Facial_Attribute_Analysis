@@ -47,31 +47,6 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
   const [loginMethod, setLoginMethod] = useState<"password" | "face">("password");
   const [showFaceEnrollment, setShowFaceEnrollment] = useState(false);
 
-  async function startSessionOtp() {
-    if (authActionLocked.current) return;
-    authActionLocked.current = true;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const response = await fetch("/api/auth/otp/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ purpose: "session" }),
-        cache: "no-store",
-      });
-      const result = await response.json().catch(() => ({})) as { error?: string; email?: string; expiresInSeconds?: number };
-      if (!response.ok || !result.email) throw new Error(result.error || "Could not send a verification code.");
-      window.sessionStorage.setItem(AUTH_OTP_EMAIL_STORAGE_KEY, result.email);
-      if (typeof result.expiresInSeconds === "number") startAuthOtpCountdown(result.expiresInSeconds);
-      router.replace("/verify-otp?mode=session");
-    } catch (cause) {
-      setMessage({ kind: "error", message: cause instanceof Error ? cause.message : "Could not send a verification code." });
-    } finally {
-      setBusy(false);
-      authActionLocked.current = false;
-    }
-  }
-
   const emailError = touched.email && !EMAIL_PATTERN.test(email.trim())
     ? "Enter a valid email address, such as name@example.com."
     : "";
@@ -436,7 +411,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
 
           {/* AUTHENTICATION FORM */}
           {mode === "signin" && loginMethod === "face" ? (
-            <FaceSignIn onAuthenticated={() => void startSessionOtp()} onUsePassword={() => setLoginMethod("password")} />
+            <FaceSignIn onAuthenticated={() => router.replace("/home")} onUsePassword={() => setLoginMethod("password")} />
           ) : (
           <form noValidate onSubmit={handleSubmit} className="relative space-y-5">
 

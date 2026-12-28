@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { createPendingOtpCookie, OTP_PENDING_COOKIE } from "@/lib/auth-email-otp";
 
 export const runtime = "nodejs";
 
@@ -76,7 +77,16 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ token_hash: tokenHash }, { headers: { "Cache-Control": "no-store" } });
+    const pending = createPendingOtpCookie(authUser.id);
+    const response = NextResponse.json({ token_hash: tokenHash }, { headers: { "Cache-Control": "no-store" } });
+    response.cookies.set(OTP_PENDING_COOKIE, pending.value, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production" || new URL(request.url).protocol === "https:",
+      path: "/",
+      maxAge: pending.maxAge,
+    });
+    return response;
   } catch {
     return NextResponse.json({ error: "Face verification is temporarily unavailable. Try again." }, {
       status: 502,

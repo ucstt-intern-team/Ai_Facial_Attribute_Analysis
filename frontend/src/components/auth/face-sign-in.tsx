@@ -134,6 +134,11 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
         type: "magiclink",
       });
       if (sessionError) throw new Error("Face matched, but Supabase could not complete sign-in. Try your password instead.");
+      const completeResponse = await fetch("/api/auth/otp/complete", { method: "POST", cache: "no-store" });
+      const completeResult = await completeResponse.json().catch(() => ({})) as { error?: string };
+      if (!completeResponse.ok) {
+        throw new Error(completeResult.error || "Face matched, but FaceBridge could not finish your secure session.");
+      }
       if (sessionData.session) startLoginExpiry();
       if (sessionData.user) {
         try {
