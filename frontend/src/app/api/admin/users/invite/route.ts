@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { EMAIL_PATTERN } from "@/lib/auth-validation";
-// import { getAppOrigin } from "@/lib/app-origin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -77,46 +76,36 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Could not check whether this email is already linked to a user." }, { status: 500 });
     }
     if (existingProfile?.auth_user_id) {
-      const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(existingProfile.auth_user_id);
-      if (authUserError) {
+      const { data: existingAuth, error: existingAuthError } = await admin.auth.admin.getUserById(existingProfile.auth_user_id);
+      if (existingAuthError || !existingAuth.user) {
         return NextResponse.json({ error: "Could not verify the existing account before resending its invitation." }, { status: 500 });
       }
-      if (authUser.user?.email_confirmed_at) {
+      if (existingAuth.user.email_confirmed_at) {
         return NextResponse.json({ error: "This email already has a confirmed FaceBridge account. Ask the user to reset their password from the sign-in page." }, { status: 409 });
       }
-      // A pending invite can be sent again after its link expires or is scanned.
+      await admin.auth.admin.updateUserById(existingAuth.user.id, { user_metadata: { ...existingAuth.user.user_metadata, name } });
     }
 
     const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { name },
       redirectTo: callbackUrl.toString(),
+      data: { name },
     });
-    if (inviteError) {
-      const isExistingAccount = /already registered|already been registered|user already exists/i.test(inviteError.message);
-      const invalidRedirect = /redirect.*url|redirect_to|not allowed.*url/i.test(inviteError.message);
-      const emailDeliveryFailure = /error sending invite email|email_address_not_authorized|smtp|email provider/i.test(
-        `${inviteError.message} ${inviteError.code ?? ""}`,
-      );
+    if (inviteError || !inviteData.user?.id) {
+      console.error("Supabase could not send the FaceBridge invitation:", inviteError?.code, inviteError?.message);
+      const duplicate = /already registered|already been registered|user already exists/i.test(inviteError?.message || "");
       return NextResponse.json({
-        error: isExistingAccount
+        error: duplicate
           ? "This email already has a FaceBridge sign-in account. Ask the user to use the password reset option instead."
-          : invalidRedirect
-            ? `Supabase rejected the invitation redirect. Add ${callbackUrl.origin} to Authentication → URL Configuration → Redirect URLs, then try again.`
-            : emailDeliveryFailure
-              ? "Supabase could not deliver the invitation email. Check Authentication → Emails → SMTP Settings and make sure the saved host, sender address, username, and password match your provider. Then check Supabase Auth Logs for the provider error. If custom SMTP is disabled, the built-in sender only emails members of your Supabase organization."
-            : `Could not send the invitation. ${inviteError.message}`,
-      }, { status: isExistingAccount ? 409 : emailDeliveryFailure ? 502 : 400 });
+          : "Supabase could not send the invitation. Check Authentication → Emails → SMTP Settings and verify the Brevo SMTP configuration.",
+      }, { status: duplicate ? 409 : 502 });
     }
-
-    if (!inviteData.user?.id) {
-      return NextResponse.json({ error: "Supabase did not return the invited account." }, { status: 502 });
-    }
+    const authUserId = inviteData.user.id;
 
     // The auth.users trigger normally creates/links this row. Upsert also keeps
     // the directory consistent if the trigger was not installed in this project.
     const { data: user, error: profileError } = await admin
       .from("users")
-      .upsert({ name, email, auth_user_id: inviteData.user.id }, { onConflict: "email" })
+      .upsert({ name, email, auth_user_id: authUserId }, { onConflict: "email" })
       .select(userColumns)
       .single();
     if (profileError) {
@@ -125,7 +114,7 @@ export async function POST(request: Request) {
       }, { status: 500 });
     }
 
-    return NextResponse.json({ user, invitedEmail: email }, { status: 201 });
+    return NextResponse.json({ user: { ...user, invite_status: "pending" }, invitedEmail: email, invite_status: "pending" }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Could not send this invitation. Try again." }, { status: 500 });
   }

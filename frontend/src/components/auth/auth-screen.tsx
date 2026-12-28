@@ -15,7 +15,7 @@ import {
   Scan,
 } from "lucide-react";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import FaceEnrollment from "@/app/(workspace)/_components/face-enrollment";
@@ -26,8 +26,9 @@ import {
   hasSupabaseConfig,
 } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils";
-import { startLoginExpiry } from "@/lib/login-type";
+import { getAuthEmailDeliveryErrorMessage } from "@/lib/auth-email-delivery-error";
 import { EMAIL_HTML_PATTERN, EMAIL_PATTERN, getPasswordError, PASSWORD_HTML_PATTERN } from "@/lib/auth-validation";
+import { AUTH_OTP_EMAIL_STORAGE_KEY, startAuthOtpCountdown } from "@/lib/login-type";
 import { AppMark } from "@/components/ui";
 
 export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
@@ -38,12 +39,38 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const authActionLocked = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [touched, setTouched] = useState({ email: false, password: false, confirmPassword: false });
   const [message, setMessage] = useState<ToastMessage | null>(null);
   const [loginMethod, setLoginMethod] = useState<"password" | "face">("password");
   const [showFaceEnrollment, setShowFaceEnrollment] = useState(false);
+
+  async function startSessionOtp() {
+    if (authActionLocked.current) return;
+    authActionLocked.current = true;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/auth/otp/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ purpose: "session" }),
+        cache: "no-store",
+      });
+      const result = await response.json().catch(() => ({})) as { error?: string; email?: string; expiresInSeconds?: number };
+      if (!response.ok || !result.email) throw new Error(result.error || "Could not send a verification code.");
+      window.sessionStorage.setItem(AUTH_OTP_EMAIL_STORAGE_KEY, result.email);
+      if (typeof result.expiresInSeconds === "number") startAuthOtpCountdown(result.expiresInSeconds);
+      router.replace("/verify-otp?mode=session");
+    } catch (cause) {
+      setMessage({ kind: "error", message: cause instanceof Error ? cause.message : "Could not send a verification code." });
+    } finally {
+      setBusy(false);
+      authActionLocked.current = false;
+    }
+  }
 
   const emailError = touched.email && !EMAIL_PATTERN.test(email.trim())
     ? "Enter a valid email address, such as name@example.com."
@@ -91,6 +118,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    if (authActionLocked.current) return;
     if (!hasSupabaseConfig) return;
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -111,6 +139,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
       return;
     }
 
+    authActionLocked.current = true;
     setBusy(true);
     setMessage(null);
 
@@ -118,38 +147,26 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
       const supabase = createClient();
 
       if (mode === "signin") {
-        const { data: signInData, error } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
+        const response = await fetch("/api/auth/otp/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ purpose: "login", email: normalizedEmail, password }),
+          cache: "no-store",
         });
-
-        if (error) {
-          if (error.code === "invalid_credentials") {
+        const result = await response.json().catch(() => ({})) as { error?: string; email?: string; expiresInSeconds?: number };
+        if (!response.ok || !result.email) {
+          if (response.status === 401 && result.error === "Email or password is incorrect.") {
             void fetch("/api/auth/login-attempt", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ email: normalizedEmail }),
             }).catch((reportError) => console.error("Could not report the failed sign-in attempt:", reportError));
           }
-          throw error;
+          throw new Error(result.error || "Could not send a verification code.");
         }
-        if (signInData.session) startLoginExpiry();
-        if (signInData.user) {
-          try {
-            const { error: notificationError } = await supabase.from("notifications").insert({
-              user_id: signInData.user.id,
-              category: "security",
-              event_type: "sign_in",
-              title: "New sign-in",
-            message: "Your FaceBridge account was signed in with email and password.",
-              href: "/setting",
-            });
-            if (notificationError) console.error("Could not save sign-in alert:", notificationError.message);
-          } catch (notificationError) {
-            console.error("Could not save sign-in alert:", notificationError);
-          }
-        }
-        router.replace("/home");
+        window.sessionStorage.setItem(AUTH_OTP_EMAIL_STORAGE_KEY, result.email);
+        if (typeof result.expiresInSeconds === "number") startAuthOtpCountdown(result.expiresInSeconds);
+        router.replace("/verify-otp?mode=login");
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: normalizedEmail,
@@ -162,23 +179,27 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
 
         if (error) throw error;
 
-        if (!data.session) {
-          setMessage({
-            kind: "info",
-            message: "Account created. Confirm your email, then the face-enrollment step will open here.",
-          });
-        } else {
-          startLoginExpiry();
-          setShowFaceEnrollment(true);
-        }
+        if (!data.user?.id) throw new Error("The account was created without a user record. Try again.");
+        const otpResponse = await fetch("/api/auth/otp/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ purpose: "signup", user_id: data.user.id, email: normalizedEmail }),
+          cache: "no-store",
+        });
+        const otpResult = await otpResponse.json().catch(() => ({})) as { error?: string; email?: string; expiresInSeconds?: number };
+        if (!otpResponse.ok || !otpResult.email) throw new Error(otpResult.error || "Could not prepare email verification.");
+        window.sessionStorage.setItem(AUTH_OTP_EMAIL_STORAGE_KEY, otpResult.email);
+        if (typeof otpResult.expiresInSeconds === "number") startAuthOtpCountdown(otpResult.expiresInSeconds);
+        router.replace("/verify-otp?mode=signup");
       }
     } catch (error) {
       setMessage({
         kind: "error",
-        message: getErrorMessage(error),
+        message: getAuthEmailDeliveryErrorMessage(error, getErrorMessage(error)),
       });
     } finally {
       setBusy(false);
+      authActionLocked.current = false;
     }
   }
 
@@ -188,7 +209,9 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
     setMessage(null);
     if (!EMAIL_PATTERN.test(normalizedEmail)) return;
     if (!hasSupabaseConfig) return;
+    if (authActionLocked.current) return;
 
+    authActionLocked.current = true;
     setBusy(true);
     try {
       const supabase = createClient();
@@ -207,6 +230,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
       setMessage({ kind: "error", message: getErrorMessage(error) });
     } finally {
       setBusy(false);
+      authActionLocked.current = false;
     }
   }
 
@@ -216,10 +240,19 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
         <div className="mx-auto max-w-[1180px]">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm sm:px-7">
             <div className="flex items-center gap-3"><AppMark /><div><p className="text-sm font-bold text-slate-900">FaceBridge</p><p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Account setup · Face enrollment</p></div></div>
-            <span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-semibold text-blue-800">Step 2 of 2</span>
+            <span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-semibold text-blue-800">Step 2 of 3</span>
           </div>
+          {message && <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{message.message}</div>}
           <FaceEnrollment enrolledAt={null} onEnrolled={() => router.replace("/home")} />
-          <div className="mx-auto mt-4 max-w-[1080px] text-center"><button type="button" onClick={() => router.replace("/home")} className="text-xs font-semibold text-slate-500 transition hover:text-blue-700">Continue to workspace and use email/password sign-in</button></div>
+          <div className="mx-auto mt-5 flex max-w-[1080px] flex-col items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Set up your face profile later</p>
+              <p className="mt-1 text-xs leading-5 text-slate-600">You can enroll your face from the workspace when you are ready.</p>
+            </div>
+            <button type="button" disabled={busy} onClick={() => router.replace("/home")} className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-wait disabled:opacity-50">
+              Skip for now
+            </button>
+          </div>
         </div>
       </main>
     );
@@ -384,7 +417,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
             <p className="mt-3 text-sm leading-6 text-slate-400">
               {mode === "signin"
                 ? "Sign in with your email and password or verify your enrolled face with the camera."
-                : "Create your account, then enroll your face with five guided camera poses."}
+                : "Create your account, enroll your face, then verify your email to finish setting up access."}
             </p>
 
           </div>
@@ -403,7 +436,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
 
           {/* AUTHENTICATION FORM */}
           {mode === "signin" && loginMethod === "face" ? (
-            <FaceSignIn onAuthenticated={() => router.replace("/home")} onUsePassword={() => setLoginMethod("password")} />
+            <FaceSignIn onAuthenticated={() => void startSessionOtp()} onUsePassword={() => setLoginMethod("password")} />
           ) : (
           <form noValidate onSubmit={handleSubmit} className="relative space-y-5">
 
