@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from retinaface import RetinaFace
@@ -89,6 +90,45 @@ face_challenges: dict[str, dict[str, Any]] = {}
 attempt_lock = threading.Lock()
 attempts_by_key: dict[str, list[float]] = {}
 logger = logging.getLogger("deepfaces.face_auth")
+
+# Country/region metadata is stored in a local JSON file, not in Supabase.
+# Keep this file in the face-service directory and back it up with the service.
+ORIGIN_DATA_FILE = Path(__file__).resolve().parent / "face_origins.json"
+origin_data_lock = threading.Lock()
+
+
+def read_origin_data() -> dict[str, dict[str, str]]:
+    with origin_data_lock:
+        if not ORIGIN_DATA_FILE.exists():
+            return {}
+        try:
+            data = json.loads(ORIGIN_DATA_FILE.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            logger.exception("Could not read local face origin data")
+            raise HTTPException(status_code=500, detail="Local origin information could not be read.")
+
+
+def save_origin_data(user_id: str, country: str, region: str) -> None:
+    with origin_data_lock:
+        data: dict[str, Any] = {}
+        if ORIGIN_DATA_FILE.exists():
+            try:
+                loaded = json.loads(ORIGIN_DATA_FILE.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    data = loaded
+            except (OSError, json.JSONDecodeError) as error:
+                logger.exception("Could not load local face origin data before update")
+                raise HTTPException(status_code=500, detail="Local origin information could not be updated safely.") from error
+        data[user_id] = {"country_of_origin": country, "origin_region": region}
+        ORIGIN_DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = ORIGIN_DATA_FILE.with_suffix(".json.tmp")
+        try:
+            temp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            temp_path.replace(ORIGIN_DATA_FILE)
+        except OSError as error:
+            logger.exception("Could not save local face origin data")
+            raise HTTPException(status_code=500, detail="Local origin information could not be saved.") from error
 
 
 class FaceChallengeRequest(BaseModel):
@@ -358,6 +398,8 @@ def enroll_face(
     poses: str = Form(...),
     frames: list[UploadFile] = File(...),
     forward_samples: list[UploadFile] = File(...),
+    country_of_origin: str = Form(default=""),
+    origin_region: str = Form(default=""),
     identity: tuple[str, Client] = Depends(authenticated_user),
 ) -> dict[str, Any]:
     user_id, supabase = identity
@@ -365,6 +407,13 @@ def enroll_face(
     model_names = settings["embedding_models"]
     profile_model = profile_model_for(model_names)
     enforce_rate_limit(f"enroll:user:{user_id}", 8)
+    country_of_origin = country_of_origin.strip()
+    origin_region = origin_region.strip()
+    allowed_regions = {"Africa", "Asia", "Europe", "North America", "South America", "Oceania", "Antarctica"}
+    if len(country_of_origin) > 100:
+        raise HTTPException(status_code=422, detail="Country of origin must be 100 characters or fewer.")
+    if origin_region and origin_region not in allowed_regions:
+        raise HTTPException(status_code=422, detail="Choose a valid geographical region.")
     try:
         submitted_poses = json.loads(poses)
     except (json.JSONDecodeError, TypeError) as error:
@@ -416,7 +465,10 @@ def enroll_face(
             {"user_id": user_id, "embeddings": profile_vectors, "model": profile_model},
             on_conflict="user_id",
         ).execute()
-        supabase.table("users").update({"face_enrolled_at": datetime.now(timezone.utc).isoformat()}).eq("auth_user_id", user_id).execute()
+        supabase.table("users").update({
+            "face_enrolled_at": datetime.now(timezone.utc).isoformat(),
+        }).eq("auth_user_id", user_id).execute()
+        save_origin_data(user_id, country_of_origin, origin_region)
     except Exception as error:
         logger.exception("Could not save a face profile")
         raise HTTPException(status_code=502, detail="The face profile could not be saved to Supabase.") from error
@@ -500,9 +552,12 @@ def match_enrolled_faces(
         distances[model_name] = distance
         similarity_scores.append(max(0.0, min(1.0, 1.0 - distance * distance / 2.0)) * 100)
 
+    origin = read_origin_data().get(user_id, {})
     return {
         "name": user.get("name") or "Your enrolled profile",
         "email": user.get("email") or "",
+        "country_of_origin": origin.get("country_of_origin") or None,
+        "origin_region": origin.get("origin_region") or None,
         "matched": all(distances[name] <= thresholds[name] for name in model_names),
         "similarity_score_pct": round(sum(similarity_scores) / len(similarity_scores), 1),
         "model": active_profile_model,
@@ -1280,83 +1335,15 @@ def _face_capture_quality(
     }
 
 
-JEWELLERY_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
-    "Deep": {
-        "metals": ["Gold", "Rose gold", "Bronze"],
-        "styles": ["Bold hoop earrings", "Layered necklaces", "Statement cuffs"],
-        "gemstones": ["Emerald", "Ruby", "Amethyst", "Turquoise"],
-        "note": "Rich metal finishes and saturated gemstone colors are worth trying.",
-    },
-    "Tan": {
-        "metals": ["Yellow gold", "Rose gold", "Bronze"],
-        "styles": ["Medium-to-large hoops", "Layered chains", "Pendant necklaces"],
-        "gemstones": ["Turquoise", "Citrine", "Garnet", "Peridot"],
-        "note": "Warm metal finishes and earthy or vivid gemstones are worth trying.",
-    },
-    "Medium": {
-        "metals": ["Gold", "Rose gold", "Silver"],
-        "styles": ["Delicate hoops", "Layered necklaces", "Pearl studs"],
-        "gemstones": ["Pearl", "Teal", "Amethyst", "Coral"],
-        "note": "A mix of warm and cool metals can work; choose based on personal preference.",
-    },
-    "Light": {
-        "metals": ["Silver", "Rose gold", "White gold"],
-        "styles": ["Delicate chain necklaces", "Small hoops", "Minimalist studs"],
-        "gemstones": ["Aquamarine", "Rose quartz", "Amethyst", "Pearl"],
-        "note": "Light, delicate pieces and soft gemstone colors are worth trying.",
-    },
-    "Fair": {
-        "metals": ["Silver", "White gold", "Rose gold"],
-        "styles": ["Pearl earrings", "Fine necklaces", "Minimalist bracelets"],
-        "gemstones": ["Sapphire", "Emerald", "Pearl", "Rose quartz"],
-        "note": "Cool-toned or soft-colored stones can create a gentle contrast.",
-    },
-}
-
-
-SKIN_TONE_PALETTES: dict[str, list[dict[str, str]]] = {
-    "Deep": [
-        {"name": "Royal Blue", "hex": "#4169E1"},
-        {"name": "Emerald", "hex": "#008F6B"},
-        {"name": "Fuchsia", "hex": "#D62976"},
-        {"name": "Burnt Orange", "hex": "#CC5500"},
-    ],
-    "Tan": [
-        {"name": "Cobalt Blue", "hex": "#0047AB"},
-        {"name": "Plum", "hex": "#673147"},
-        {"name": "Mustard", "hex": "#D4A017"},
-        {"name": "Forest Green", "hex": "#228B22"},
-    ],
-    "Medium": [
-        {"name": "Terracotta", "hex": "#C66B4E"},
-        {"name": "Olive", "hex": "#808000"},
-        {"name": "Teal", "hex": "#008080"},
-        {"name": "Cream", "hex": "#FFF1D0"},
-    ],
-    "Light": [
-        {"name": "Coral", "hex": "#FF7F50"},
-        {"name": "Lavender", "hex": "#B57EDC"},
-        {"name": "Forest Green", "hex": "#228B22"},
-        {"name": "Teal", "hex": "#008080"},
-    ],
-    "Fair": [
-        {"name": "Burgundy", "hex": "#800020"},
-        {"name": "Navy", "hex": "#000080"},
-        {"name": "Dusty Rose", "hex": "#DCAE96"},
-        {"name": "Emerald", "hex": "#008F6B"},
-    ],
-}
-
-
-def _skin_tone_analysis(
+def _analyze_facial_features(
     image: np.ndarray,
     region: dict[str, Any],
-    face_quality: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Estimate an approximate visible shade from a central facial crop.
+    """Return a rough geometric description of visible facial proportions.
 
-    This is a simple lighting-sensitive pixel heuristic, not a validated
-    skin-tone or undertone classifier.
+    These measurements are lighting- and pose-sensitive and are not a
+    validated face-shape classifier. They must not be used to infer identity,
+    ethnicity, nationality, ancestry, or other sensitive traits.
     """
     image_height, image_width = image.shape[:2]
     x = max(0, int(region.get("x", 0)))
@@ -1368,65 +1355,67 @@ def _skin_tone_analysis(
     face_crop = image[y:bottom, x:right]
 
     unavailable = {
-        "label": "Unavailable",
-        "sample_hex": None,
-        "lightness": None,
-        "confidence": "low",
-        "suitable_colors": [],
-        "jewellery": None,
-        "note": "Could not get a reliable color sample from this face.",
+        "face_shape": "Unavailable",
+        "face_ratio": None,
+        "description": "Facial proportions could not be measured reliably.",
+        "note": "Approximate visual geometry only; not an identity or ancestry assessment.",
     }
-    if face_crop.size == 0 or face_crop.shape[0] < 12 or face_crop.shape[1] < 12:
+    if face_crop.size == 0 or min(face_crop.shape[:2]) < 60:
         return unavailable
 
-    crop_height, crop_width = face_crop.shape[:2]
-    # Avoid hairline, eyes, lips and the outer face boundary as much as possible.
-    central = face_crop[
-        int(crop_height * 0.28):int(crop_height * 0.76),
-        int(crop_width * 0.20):int(crop_width * 0.80),
-    ]
-    if central.size == 0:
+    try:
+        with mp.solutions.face_mesh.FaceMesh(
+            static_image_mode=True,
+            max_num_faces=1,
+            refine_landmarks=True,
+            min_detection_confidence=0.5,
+        ) as detector:
+            detection = detector.process(
+                cv2.cvtColor(face_crop, cv2.COLOR_BGR2RGB)
+            )
+
+        if not detection.multi_face_landmarks:
+            return unavailable
+
+        landmarks = detection.multi_face_landmarks[0].landmark
+        forehead = landmarks[10]
+        chin = landmarks[152]
+        left_cheek = landmarks[234]
+        right_cheek = landmarks[454]
+
+        face_height = abs(float(chin.y) - float(forehead.y))
+        face_width = abs(float(right_cheek.x) - float(left_cheek.x))
+        if face_height <= 0 or face_width <= 0:
+            return unavailable
+
+        ratio = face_height / face_width
+        # Broad descriptive buckets only. These are not clinical or validated.
+        if ratio >= 1.55:
+            face_shape = "Long"
+            description = "The visible face proportions appear relatively longer than wide."
+        elif ratio <= 1.15:
+            face_shape = "Round / Broad"
+            description = "The visible face proportions appear relatively broad compared with height."
+        elif ratio <= 1.30:
+            face_shape = "Broad Oval"
+            description = "The visible face proportions appear moderately balanced, with a broader outline."
+        else:
+            face_shape = "Oval-like"
+            description = "The visible face proportions appear moderately longer than wide."
+
+        return {
+            "face_shape": face_shape,
+            "face_ratio": round(ratio, 2),
+            "description": description,
+            "note": (
+                "Approximate visual geometry from facial landmarks. Camera angle, "
+                "expression and landmark placement can affect this estimate. "
+                "It does not determine identity or ancestry."
+            ),
+        }
+    except Exception:
+        logger.exception("Facial feature analysis failed")
         return unavailable
-
-    hsv = cv2.cvtColor(central, cv2.COLOR_BGR2HSV)
-    lab = cv2.cvtColor(central, cv2.COLOR_BGR2LAB)
-    saturation = hsv[:, :, 1]
-    value = hsv[:, :, 2]
-    lightness = lab[:, :, 0].astype(np.float32) * (100.0 / 255.0)
-    # Exclude very dark shadow pixels and clipped highlights; retain natural skin hues.
-    mask = (value >= 45) & (value <= 245) & (saturation >= 15) & (lightness >= 12) & (lightness <= 92)
-    valid_pixels = central[mask]
-    valid_lightness = lightness[mask]
-    if valid_pixels.shape[0] < 30:
-        return unavailable
-
-    median_bgr = np.median(valid_pixels, axis=0).astype(np.uint8)
-    b, g, r = [int(channel) for channel in median_bgr]
-    sample_hex = f"#{r:02X}{g:02X}{b:02X}"
-    median_l = float(np.median(valid_lightness))
-
-    if median_l < 32:
-        label = "Deep"
-    elif median_l < 45:
-        label = "Tan"
-    elif median_l < 60:
-        label = "Medium"
-    elif median_l < 72:
-        label = "Light"
-    else:
-        label = "Fair"
-
-    quality_label = (face_quality or {}).get("label", "poor")
-    confidence = "low" if quality_label == "poor" else "approximate"
-    return {
-        "label": label,
-        "sample_hex": sample_hex,
-        "lightness": round(median_l, 1),
-        "confidence": confidence,
-        "suitable_colors": SKIN_TONE_PALETTES[label],
-        "jewellery": JEWELLERY_RECOMMENDATIONS[label],
-        "note": "Approximate shade estimate; lighting, camera settings and makeup can change the result. Jewellery suggestions are style ideas based on shade only, not undertone analysis.",
-    }
 
 
 # Gender-presentation classifier settings.
@@ -1831,7 +1820,7 @@ async def analyze_emotion(
                 settings["quality_good_min"],
                 settings["quality_fair_min"],
             )
-            skin_tone = _skin_tone_analysis(image, region, face_quality)
+            facial_features = _analyze_facial_features(image, region)
 
             faces.append({
                 "face_index": index,
@@ -1851,7 +1840,7 @@ async def analyze_emotion(
                     round(confidence_value, 4) if confidence_value is not None else None
                 ),
                 "face_quality": face_quality,
-                "skin_tone": skin_tone,
+                "facial_features": facial_features,
             })
 
         return {
