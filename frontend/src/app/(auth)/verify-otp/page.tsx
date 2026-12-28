@@ -228,7 +228,7 @@ export default function VerifyOtpPage() {
 
         <div className="mt-7 flex items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-xs leading-5 text-slate-400">
           <MailCheck size={16} className="mt-0.5 shrink-0 text-cyan-300" />
-          <p>Check your inbox and spam folder. Codes can be used once. If you request another code, use the newest email because an older code may stop working.</p>
+          <p>This verification request stays open for 10 minutes. Codes can be used once. If you request another code, use the newest email because an older code may stop working.</p>
         </div>
       </section>
     </main>
