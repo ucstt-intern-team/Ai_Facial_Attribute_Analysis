@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Fingerprint, LoaderCircle, MailCheck, RotateCw, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { dispatchDeviceNotification } from "@/lib/firebase/messaging";
 import {
   AUTH_OTP_EMAIL_STORAGE_KEY,
   clearAuthOtpExpiry,
@@ -117,15 +118,16 @@ export default function VerifyOtpPage() {
       clearAuthOtpExpiry();
       startLoginExpiry();
       if (mode === "login") {
-        const { error: notificationError } = await supabase.from("notifications").insert({
+        const { data: notification, error: notificationError } = await supabase.from("notifications").insert({
           user_id: authResult.user.id,
           category: "security",
           event_type: "sign_in",
           title: "New sign-in",
           message: "Your FaceBridge account was signed in with email, password, and an email verification code.",
           href: "/setting",
-        });
+        }).select("id").single();
         if (notificationError) console.error("Could not save sign-in alert:", notificationError.message);
+        else if (notification) void dispatchDeviceNotification(notification.id).catch((pushError: unknown) => console.error("Could not dispatch sign-in device alert:", pushError));
       }
       router.replace(mode === "signup" ? "/register?face-enroll=1" : "/home");
     } catch (cause) {

@@ -70,6 +70,19 @@ create table if not exists public.workspace_notification_reads (
   primary key (notification_id, user_id)
 );
 
+-- Firebase Installation IDs are private push destinations and are accessed by
+-- the authenticated Next.js server using the service-role key only.
+create table if not exists public.notification_devices (
+  fid text primary key check (char_length(fid) between 10 and 256),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  user_agent text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists notification_devices_user_id_idx
+  on public.notification_devices(user_id);
+
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
@@ -225,6 +238,7 @@ alter table public.face_profiles enable row level security;
 alter table public.notifications enable row level security;
 alter table public.workspace_notifications enable row level security;
 alter table public.workspace_notification_reads enable row level security;
+alter table public.notification_devices enable row level security;
 alter table public.recognition_history enable row level security;
 
 do $$
@@ -325,6 +339,7 @@ create policy "Delete own recognition history"
 revoke all on public.face_profiles from public, anon, authenticated;
 revoke all on public.notifications from public, anon;
 revoke all on public.workspace_notifications, public.workspace_notification_reads from public, anon, authenticated;
+revoke all on public.notification_devices from public, anon, authenticated;
 revoke all on public.recognition_history from public, anon, authenticated;
 revoke all on public.users from anon;
 revoke update on public.users from authenticated;
@@ -337,7 +352,7 @@ grant select, insert, delete on public.workspace_notifications to authenticated;
 grant select, insert, update, delete on public.workspace_notification_reads to authenticated;
 grant select, insert, delete on public.recognition_history to authenticated;
 grant usage, select on sequence public.users_id_seq to authenticated;
-grant all on public.users, public.face_profiles, public.recognition_history, public.notifications, public.workspace_notifications, public.workspace_notification_reads to service_role;
+grant all on public.users, public.face_profiles, public.recognition_history, public.notifications, public.workspace_notifications, public.workspace_notification_reads, public.notification_devices to service_role;
 
 -- Recognition history photos are private and can only be accessed inside the
 -- signed-in owner's folder. The UI uses signed URLs for previews.

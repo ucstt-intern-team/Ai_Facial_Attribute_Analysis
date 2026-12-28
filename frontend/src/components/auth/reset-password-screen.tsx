@@ -6,6 +6,7 @@ import { Eye, EyeOff, Fingerprint, LockKeyhole, LoaderCircle } from "lucide-reac
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { getPasswordError, PASSWORD_HTML_PATTERN } from "@/lib/auth-validation";
 import { getErrorMessage } from "@/lib/utils";
+import { dispatchDeviceNotification } from "@/lib/firebase/messaging";
 
 export default function ResetPasswordScreen() {
   const [ready, setReady] = useState(false);
@@ -88,15 +89,16 @@ export default function ResetPasswordScreen() {
       if (error) throw error;
       if (updateData.user) {
         try {
-          const { error: notificationError } = await supabase.from("notifications").insert({
+          const { data: notification, error: notificationError } = await supabase.from("notifications").insert({
             user_id: updateData.user.id,
             category: "security",
             event_type: isInvitation ? "password_setup_completed" : "password_reset_completed",
             title: isInvitation ? "Password set up" : "Password reset completed",
             message: isInvitation ? "Your FaceBridge password was set up." : "Your FaceBridge account password was successfully changed.",
             href: "/setting",
-          });
+          }).select("id").single();
           if (notificationError) console.error("Could not save password reset alert:", notificationError.message);
+          else if (notification) void dispatchDeviceNotification(notification.id).catch((pushError: unknown) => console.error("Could not dispatch password device alert:", pushError));
         } catch (notificationError) {
           console.error("Could not save password reset alert:", notificationError);
         }

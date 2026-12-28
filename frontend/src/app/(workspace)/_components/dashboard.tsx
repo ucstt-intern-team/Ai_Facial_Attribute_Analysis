@@ -38,6 +38,8 @@ import {
   startLoginExpiry,
 } from "@/lib/login-type";
 import { WorkspacePageProvider } from "./workspace-page-context";
+import ForegroundDeviceNotifications from "@/components/notifications/foreground-device-notifications";
+import { dispatchDeviceNotification } from "@/lib/firebase/messaging";
 
 type ActiveDialog =
   | { kind: "create-user" }
@@ -131,6 +133,9 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
         if (error) throw error;
 
         const created = data as NotificationRow;
+        void dispatchDeviceNotification(created.id).catch((pushError: unknown) => {
+          console.error("Could not dispatch a security device notification:", pushError);
+        });
 
         setNotifications((current) => {
           const exists = current.some((item) => item.id === created.id);
@@ -188,6 +193,9 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
         if (error) throw error;
 
         const item = data as WorkspaceNotificationRecord;
+        void dispatchDeviceNotification(item.id, true).catch((pushError: unknown) => {
+          console.error("Could not dispatch a workspace device notification:", pushError);
+        });
 
         const created = {
           id: item.id,
@@ -1280,6 +1288,7 @@ useEffect(() => {
         },
       }}
     >
+      <ForegroundDeviceNotifications />
       <DashboardShell
         activeTab={activeTab}
         role={role}

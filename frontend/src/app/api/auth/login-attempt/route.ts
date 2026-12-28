@@ -2,6 +2,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { subMinutes } from "date-fns";
 import { NextResponse, type NextRequest } from "next/server";
 import { EMAIL_PATTERN } from "@/lib/auth-validation";
+import { sendDeviceNotificationToUser } from "@/lib/firebase/admin";
 
 export const runtime = "nodejs";
 
@@ -78,15 +79,27 @@ export async function POST(request: NextRequest) {
     if (recentError) throw recentError;
     if ((count ?? 0) > 0) return genericResponse();
 
-    const { error: insertError } = await admin.from("notifications").insert({
+    const { data: notification, error: insertError } = await admin.from("notifications").insert({
       user_id: profile.auth_user_id,
       category: "security",
       event_type: "failed_sign_in_attempt",
       title: "Unsuccessful sign-in attempt",
       message: "Someone tried to sign in to your account with an incorrect password. If this was not you, reset your password.",
       href: "/setting",
-    });
+    }).select("id,title,message,href").single();
     if (insertError) throw insertError;
+    if (notification) {
+      try {
+        await sendDeviceNotificationToUser(profile.auth_user_id, {
+          title: notification.title,
+          body: notification.message,
+          href: notification.href,
+          notificationId: notification.id,
+        });
+      } catch (pushError) {
+        console.error("Could not send failed sign-in device notification:", pushError);
+      }
+    }
   } catch (error) {
     console.error("Could not record a failed sign-in alert:", error);
   }

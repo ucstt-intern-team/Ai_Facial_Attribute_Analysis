@@ -6,6 +6,7 @@ import FaceFrameGuide from "@/components/auth/face-frame-guide";
 import { createClient } from "@/lib/supabase/client";
 import { startLoginExpiry } from "@/lib/login-type";
 import { EMAIL_HTML_PATTERN, EMAIL_PATTERN } from "@/lib/auth-validation";
+import { dispatchDeviceNotification } from "@/lib/firebase/messaging";
 
 const FRAME_CAPTURE_COUNT = 24;
 
@@ -136,15 +137,16 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
       if (sessionData.session) startLoginExpiry();
       if (sessionData.user) {
         try {
-          const { error: notificationError } = await supabase.from("notifications").insert({
+          const { data: notification, error: notificationError } = await supabase.from("notifications").insert({
             user_id: sessionData.user.id,
             category: "security",
             event_type: "face_sign_in",
             title: "Face sign-in completed",
             message: "Your FaceBridge account was signed in with face verification.",
             href: "/setting",
-          });
+          }).select("id").single();
           if (notificationError) console.error("Could not save face sign-in alert:", notificationError.message);
+          else if (notification) void dispatchDeviceNotification(notification.id).catch((pushError: unknown) => console.error("Could not dispatch face sign-in device alert:", pushError));
         } catch (notificationError) {
           console.error("Could not save face sign-in alert:", notificationError);
         }
