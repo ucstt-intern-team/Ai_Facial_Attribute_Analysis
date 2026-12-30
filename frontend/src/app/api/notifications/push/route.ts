@@ -27,7 +27,7 @@ export async function POST(request: Request) {
         .eq("auth_user_id", user.id)
         .maybeSingle();
       if (profileError) throw profileError;
-      if (profile?.role !== "admin") return NextResponse.json({ error: "Only admins can send workspace notifications." }, { status: 403 });
+      if (profile?.role !== "student_affairs") return NextResponse.json({ error: "Only Student Affairs can send university notifications." }, { status: 403 });
 
       const { data: notification, error: notificationError } = await admin
         .from("workspace_notifications")
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       const { data: admins, error: adminsError } = await admin
         .from("users")
         .select("auth_user_id")
-        .eq("role", "admin")
+        .eq("role", "student_affairs")
         .not("auth_user_id", "is", null);
       if (adminsError) throw adminsError;
       const results = await Promise.all((admins ?? []).map((row) => sendDeviceNotificationToUser(row.auth_user_id, {

@@ -214,7 +214,7 @@ export default function NotificationsPage() {
     useState(false);
 
   // Check the actual role loaded from Supabase.
-  const isAdmin = role === "admin";
+  const isAdmin = role === "student_affairs";
 
   // Admins can see both categories.
   // Normal users can only see their own security notifications.
@@ -476,7 +476,7 @@ export default function NotificationsPage() {
 
           <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
             {isAdmin
-              ? "Security events and workspace changes linked to your admin account."
+              ? "Security events and university changes linked to your Student Affairs account."
               : "Security alerts related to your account."}
           </p>
         </div>

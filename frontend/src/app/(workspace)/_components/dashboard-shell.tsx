@@ -32,24 +32,26 @@ type Props = {
   onSignOut: () => void | Promise<void>;
 };
 
-const adminNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
-  { id: "users", label: "User registry", icon: ContactRound },
-  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
-  { id: "search", label: "Recognition", icon: PresentationIcon},
+const studentAffairsNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
+  { id: "overview", label: "University dashboard", icon: LayoutDashboard },
+  { id: "users", label: "Student registry", icon: ContactRound },
+  { id: "face-matching", label: "Student face search", icon: UserRoundSearch },
+  { id: "search", label: "Face recognition", icon: PresentationIcon },
   { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "notices", label: "Notice board", icon: Bell },
   { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "setting", label: "Model Information", icon: SettingsIcon },
-  { id: "about", label: "About us", icon: Info },
+  { id: "setting", label: "Model information", icon: SettingsIcon },
+  { id: "about", label: "About the system", icon: Info },
 ];
 
-const userNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
-  { id: "face-matching", label: "Face matching", icon: UserRoundSearch },
-  { id: "search", label: "Recognition", icon: PresentationIcon },
+const studentNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
+  { id: "overview", label: "University dashboard", icon: LayoutDashboard },
+  { id: "face-matching", label: "Face check", icon: UserRoundSearch },
+  { id: "search", label: "Face recognition", icon: PresentationIcon },
   { id: "face", label: "Face enrollment", icon: ScanFace },
+  { id: "notices", label: "Notice board", icon: Bell },
   { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "about", label: "About us", icon: Info },
+  { id: "about", label: "About the system", icon: Info },
 ];
 
 export default function DashboardShell(props: Props) {
@@ -97,25 +99,27 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
     setOpenMobile(false);
   }
 
-  const navItems = role === "admin" ? adminNavItems : userNavItems;
+  const navItems = role === "student_affairs" ? studentAffairsNavItems : studentNavItems;
   const displayedNavItems = roleKnown ? navItems : [];
   const title = activeTab === "overview"
-    ? "Dashboard"
+    ? "University dashboard"
     : activeTab === "notifications"
       ? "Notifications"
       : activeTab === "users"
-        ? "User registry"
+        ? "Student registry"
         : activeTab === "face"
           ? "Face enrollment"
           : activeTab === "search"
-            ? "Recognition"
-             : activeTab === "video-search"
-              ? "Video Search"
+            ? "Face recognition"
+            : activeTab === "video-search"
+              ? "Video search"
               : activeTab === "face-matching"
-                ? "Face matching"
-              :activeTab === "about"
-              ? "About us"
-              : "Model Information ";
+              ? (role === "student_affairs" ? "Student face search" : "Face check")
+              : activeTab === "about"
+              ? "About the system"
+              : activeTab === "notices"
+                ? "Notice board"
+                : "Model information";
   const PageIcon = displayedNavItems.find((item) => item.id === activeTab)?.icon ?? LayoutDashboard;
 
   return (
@@ -124,7 +128,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
         <SidebarHeader className="border-b border-sidebar-border py-3">
           <div className="flex items-center gap-3 px-1">
             <AppMark small />
-            <div className="min-w-0 group-data-[collapsible=icon]:hidden"><div className="text-sm font-bold tracking-wide text-white">FaceBridge</div><div className="mt-0.5 text-[11px] text-slate-400">Identity workspace</div></div>
+            <div className="min-w-0 group-data-[collapsible=icon]:hidden"><div className="text-sm font-bold tracking-wide text-white">Campus Enrollment</div><div className="mt-0.5 text-[11px] text-slate-400">University student services</div></div>
           </div>
         </SidebarHeader>
 
@@ -166,7 +170,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
         <SidebarFooter className="relative border-t border-sidebar-border">
           <div ref={accountMenuRef} className="relative">
             {accountMenuOpen && <div role="menu" aria-label="Account menu" className="absolute bottom-[calc(100%+0.6rem)] left-0 right-0 z-50 overflow-hidden rounded-xl border border-white/10 bg-[#10243a] p-1.5 text-slate-100 shadow-[0_20px_45px_-18px_rgba(0,0,0,.75)] group-data-[collapsible=icon]:bottom-0 group-data-[collapsible=icon]:left-[calc(100%+0.75rem)] group-data-[collapsible=icon]:right-auto group-data-[collapsible=icon]:w-[230px]">
-              <div className="flex items-center gap-3 px-3 py-3"><Avatar user={{ id: 1, name: displayName }} src={avatarUrl} size="small" /><div className="min-w-0"><p className="truncate text-xs font-semibold">{displayName}</p><p className="mt-0.5 truncate text-[10px] text-slate-400">{email}</p><p className="mt-1 font-mono text-[9px] uppercase tracking-[0.1em] text-blue-300">{role}</p></div></div>
+              <div className="flex items-center gap-3 px-3 py-3"><Avatar user={{ id: 1, name: displayName }} src={avatarUrl} size="small" /><div className="min-w-0"><p className="truncate text-xs font-semibold">{displayName}</p><p className="mt-0.5 truncate text-[10px] text-slate-400">{email}</p><p className="mt-1 font-mono text-[9px] uppercase tracking-[0.1em] text-blue-300">{role === "student_affairs" ? "Student Affairs" : "Student"}</p></div></div>
               <div className="my-1 h-px bg-white/10" />
               <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); setAccountPanel("account"); }} className="flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-medium text-slate-200 transition hover:bg-white/[0.07] hover:text-white"><UserRound size={15} className="text-slate-400" /> Account</button>
               <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); setAccountPanel("notifications"); }} className="flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-xs font-medium text-slate-200 transition hover:bg-white/[0.07] hover:text-white"><Bell size={15} className="text-slate-400" /> Notifications{unreadNotificationCount > 0 && <span className="ml-auto rounded-full bg-blue-400 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#0c1b2d]">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span>}</button>
@@ -197,7 +201,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
 
     <div>
       <p className="text-[11px] font-medium text-[var(--secondary-text)]">
-        FaceBridge <span className="px-1">/</span>
+        Campus Enrollment <span className="px-1">/</span>
        <span className="text-[var(--primary-text)]">{title}</span>
       </p>
 
@@ -252,7 +256,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
       </ModalFrame>}
       {signOutConfirmOpen && <ModalFrame title="Sign out?" onClose={() => setSignOutConfirmOpen(false)} width="max-w-[420px]">
         <div className="p-5 sm:p-6">
-          <p className="text-sm leading-6 text-slate-600">Are you sure you want to sign out of your FaceBridge account?</p>
+          <p className="text-sm leading-6 text-slate-600">Are you sure you want to sign out of your Campus Enrollment account?</p>
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" onClick={() => setSignOutConfirmOpen(false)} className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">Stay signed in</button>
             <button type="button" onClick={() => { setSignOutConfirmOpen(false); void onSignOut(); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700"><LogOut size={15} /> Sign out</button>

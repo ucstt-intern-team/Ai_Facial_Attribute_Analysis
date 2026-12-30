@@ -154,7 +154,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
 
         if (error) throw error;
 
-        if (!data.user?.id) throw new Error("The account was created without a user record. Try again.");
+        if (!data.user?.id) throw new Error("The student account was created without a profile. Try again.");
         const otpResponse = await fetch("/api/auth/otp/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -214,7 +214,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
       <main className="min-h-screen bg-[#f4f7fb] px-4 py-8 sm:px-7 sm:py-10">
         <div className="mx-auto max-w-[1180px]">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm sm:px-7">
-            <div className="flex items-center gap-3"><AppMark /><div><p className="text-sm font-bold text-slate-900">FaceBridge</p><p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Account setup · Face enrollment</p></div></div>
+            <div className="flex items-center gap-3"><AppMark /><div><p className="text-sm font-bold text-slate-900">Campus Enrollment</p><p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Student account · Face enrollment</p></div></div>
             <span className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-semibold text-blue-800">Step 2 of 3</span>
           </div>
           {message && <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{message.message}</div>}
@@ -267,7 +267,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
 
           <div>
             <h1 className="text-xl font-bold tracking-tight">
-              FaceBridge<span className="text-cyan-400">.</span>
+              Campus Enrollment<span className="text-cyan-400">.</span>
             </h1>
 
             <p className="mt-0.5 text-[9px] tracking-[0.28em] text-slate-400">
@@ -654,7 +654,7 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
           </div>
 
           <p className="mt-5 text-center text-[10px] tracking-wide text-slate-600">
-            © 2026 FACEBRIDGE. ALL RIGHTS RESERVED.
+            © 2026 CAMPUS ENROLLMENT. ALL RIGHTS RESERVED.
           </p>
 
         </div>

@@ -1,4 +1,4 @@
-export type AppRole = "admin" | "user";
+export type AppRole = "student_affairs" | "student";
 export type AppTab =
   | "overview"
   | "users"
@@ -6,6 +6,7 @@ export type AppTab =
   | "video-search"
   | "face-matching"
   | "face"
+  | "notices"
   | "notifications"
   | "setting"
   | "about";
@@ -30,6 +31,10 @@ export type UserRow = {
   name: string;
   email: string;
   role: AppRole;
+  major: "CS" | "CT" | null;
+  academic_year: string | null;
+  roll_no: string | null;
+  gender: "male" | "female" | null;
   face_enrolled_at: string | null;
   created_at: string | null;
   invite_status?: "pending" | "sent" | "failed" | "active";
@@ -38,6 +43,19 @@ export type UserRow = {
 export type UserInput = {
   name: string;
   email: string;
+  major: "CS" | "CT" | "";
+  academic_year: string;
+  roll_no: string;
+  gender: "male" | "female" | "";
+};
+
+export type NoticeRow = {
+  id: string;
+  title: string;
+  body: string;
+  published: boolean;
+  created_at: string;
+  created_by: string | null;
 };
 
 export type ToastMessage = {
