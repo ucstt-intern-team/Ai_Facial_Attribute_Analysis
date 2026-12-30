@@ -19,8 +19,9 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import { useWorkspacePage } from "../_components/workspace-page-context";
 
-type PageMode = "my-profile" | "group-photo";
+type PageMode = "my-profile" | "group-photo" | "student-search";
 type ModelValues = Record<string, number>;
 
 type ProfileMatch = {
@@ -62,6 +63,26 @@ type GroupMatch = {
   score_note: string;
 };
 
+type StudentSearchMatch = {
+  name: string;
+  email: string;
+  major: string | null;
+  academic_year: string | null;
+  roll_no: string | null;
+  similarity_score_pct: number;
+  model_distances: ModelValues;
+  thresholds: ModelValues;
+};
+
+type StudentSearchResult = {
+  found: boolean;
+  matches: StudentSearchMatch[];
+  enrolled_student_count: number;
+  model: string;
+  compared_models: string[];
+  score_note: string;
+};
+
 function useObjectUrl(file: File | null) {
   const [url, setUrl] = useState("");
 
@@ -98,25 +119,30 @@ const allowedImageTypes = new Set([
 const maxImageBytes = 6 * 1024 * 1024;
 
 export default function FaceMatchingPage() {
+  const { role } = useWorkspacePage();
+  const isStudentAffairs = role === "student_affairs";
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const selfFileInputRef = useRef<HTMLInputElement>(null);
   const targetFileInputRef = useRef<HTMLInputElement>(null);
   const groupFileInputRef = useRef<HTMLInputElement>(null);
+  const studentFileInputRef = useRef<HTMLInputElement>(null);
 
-  const [mode, setMode] = useState<PageMode>("my-profile");
+  const [mode, setMode] = useState<PageMode>(isStudentAffairs ? "student-search" : "my-profile");
   const [cameraOpen, setCameraOpen] = useState(false);
 
   const [selfImage, setSelfImage] = useState<File | null>(null);
   const [targetImage, setTargetImage] = useState<File | null>(null);
   const [groupImage, setGroupImage] = useState<File | null>(null);
+  const [studentImage, setStudentImage] = useState<File | null>(null);
 
   const [profileResult, setProfileResult] =
     useState<ProfileMatch | null>(null);
 
   const [groupResult, setGroupResult] =
     useState<GroupMatch | null>(null);
+  const [studentResult, setStudentResult] = useState<StudentSearchResult | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -124,6 +150,11 @@ export default function FaceMatchingPage() {
   const selfPreview = useObjectUrl(selfImage);
   const targetPreview = useObjectUrl(targetImage);
   const groupPreview = useObjectUrl(groupImage);
+  const studentPreview = useObjectUrl(studentImage);
+
+  useEffect(() => {
+    setMode(isStudentAffairs ? "student-search" : "my-profile");
+  }, [isStudentAffairs]);
 
   useEffect(() => {
     return () => {
@@ -152,6 +183,7 @@ export default function FaceMatchingPage() {
   async function openCamera() {
     setError("");
     setProfileResult(null);
+    setStudentResult(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setError(
@@ -273,10 +305,15 @@ export default function FaceMatchingPage() {
       { type: "image/jpeg" }
     );
 
-    setSelfImage(capture);
+    if (mode === "student-search") {
+      setStudentImage(capture);
+    } else {
+      setSelfImage(capture);
+    }
     closeCamera();
 
-    await compareWithMyProfile(capture);
+    if (mode === "student-search") await searchStudents(capture);
+    else await compareWithMyProfile(capture);
   }
 
   function chooseSelfImage(file?: File) {
@@ -386,6 +423,38 @@ export default function FaceMatchingPage() {
     }
   }
 
+  async function searchStudents(file: File) {
+    setBusy(true);
+    setError("");
+    setStudentResult(null);
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const response = await fetch("/api/face/student-search", { method: "POST", body, cache: "no-store" });
+      const payload = await response.json() as StudentSearchResult & { error?: unknown; detail?: unknown };
+      if (!response.ok) throw new Error(errorMessage(payload, "Could not search the enrolled student directory."));
+      setStudentResult(payload);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Student face search is temporarily unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function chooseStudentImage(file?: File) {
+    if (!file) return;
+    const validationError = validateImage(file);
+    if (validationError) {
+      setError(validationError);
+      if (studentFileInputRef.current) studentFileInputRef.current.value = "";
+      return;
+    }
+    if (cameraOpen) closeCamera();
+    setError("");
+    setStudentResult(null);
+    setStudentImage(file);
+  }
+
   function selectMode(nextMode: PageMode) {
     if (cameraOpen) {
       closeCamera();
@@ -393,6 +462,9 @@ export default function FaceMatchingPage() {
 
     setMode(nextMode);
     setError("");
+    setProfileResult(null);
+    setGroupResult(null);
+    setStudentResult(null);
   }
 
   return (
@@ -402,16 +474,17 @@ export default function FaceMatchingPage() {
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-[#35516f] bg-[#1a3553] px-3 py-1.5 text-xs font-semibold text-[#bfdbfe]">
               <UserRoundSearch size={15} />
-              Face comparison
+              {isStudentAffairs ? "University face search" : "Private face check"}
             </span>
 
             <h2 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Face matching
+              {isStudentAffairs ? "Student face search" : "Face check"}
             </h2>
 
             <p className="mt-2 text-sm leading-6 text-[#c3d2e3]">
-              Compare a photo with your own enrolled face profile, or look
-              for a face in a group photo using a separate reference image.
+              {isStudentAffairs
+                ? "Search the enrolled student directory with a face photo, check your own profile, or compare faces in a group photo."
+                : "Check a photo against only your own enrolled face profile. Other students’ face records are never searched."}
             </p>
           </div>
 
@@ -431,8 +504,8 @@ export default function FaceMatchingPage() {
         </div>
       </header>
 
-      <div
-        className="grid w-full max-w-xl grid-cols-1 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2"
+      {isStudentAffairs && <div
+        className="grid w-full max-w-3xl grid-cols-1 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-3"
         role="tablist"
         aria-label="Face matching modes"
       >
@@ -464,7 +537,17 @@ export default function FaceMatchingPage() {
           <UsersRound size={15} />
           Find me in a group photo
         </button>
-      </div>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "student-search"}
+          onClick={() => selectMode("student-search")}
+          className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-center text-xs font-semibold transition ${mode === "student-search" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}
+        >
+          <UserRoundSearch size={15} />
+          Search student directory
+        </button>
+      </div>}
 
       {error && (
         <div
@@ -688,7 +771,7 @@ export default function FaceMatchingPage() {
                     >
                       {profileResult.matched
                         ? "Matches your enrolled profile"
-                        : "Does not meet the configured match thresholds"}
+                        : "This face does not match your enrolled profile"}
                     </p>
 
                     <p
@@ -763,7 +846,7 @@ export default function FaceMatchingPage() {
             )}
           </section>
         </div>
-      ) : (
+      ) : mode === "group-photo" ? (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(380px,.9fr)_minmax(0,1.1fr)]">
           <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
             <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-700">
@@ -1059,6 +1142,40 @@ export default function FaceMatchingPage() {
                 </p>
               </div>
             )}
+          </section>
+        </div>
+      ) : (
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(360px,.85fr)_minmax(0,1.15fr)]">
+          <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-5">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Search the enrolled student directory</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Student affairs access only. Search checks enrolled student face templates and returns only threshold-qualified matches.</p>
+            </div>
+            <div className="relative aspect-video overflow-hidden rounded-2xl bg-slate-950">
+              {cameraOpen ? <video ref={videoRef} autoPlay muted playsInline className="h-full w-full -scale-x-100 object-cover" /> : <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-slate-300"><CameraOff size={28} className="text-blue-300" /><p className="mt-2 text-sm font-medium">Camera is closed</p><p className="mt-1 text-xs text-slate-400">Open the camera or upload a clear photo.</p></div>}
+            </div>
+            <div className="flex gap-2">
+              {!cameraOpen ? <button type="button" onClick={() => void openCamera()} disabled={busy} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"><Camera size={15} /> Open camera</button> : <><button type="button" onClick={() => void captureAndCompare()} disabled={busy} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50">{busy ? <LoaderCircle size={15} className="animate-spin" /> : <ScanFace size={15} />} Capture and search</button><button type="button" onClick={closeCamera} disabled={busy} className="inline-flex h-10 items-center rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:text-slate-200">Close</button></>}
+            </div>
+            <label htmlFor="student-directory-face" className="block border-t border-slate-100 pt-4 text-xs font-bold text-slate-900 dark:border-slate-700 dark:text-white">Upload student photo</label>
+            <input id="student-directory-face" ref={studentFileInputRef} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => chooseStudentImage(event.target.files?.[0])} className="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-blue-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-200 dark:file:bg-blue-950 dark:file:text-blue-200" />
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">JPEG, PNG, or WebP · up to 6 MB · one clear face</p>
+            {studentPreview && <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700"><img src={studentPreview} alt="Student face search preview" className="max-h-60 w-full object-contain" /></div>}
+            <button type="button" onClick={() => studentImage && void searchStudents(studentImage)} disabled={busy || !studentImage} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 text-xs font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{busy ? <LoaderCircle size={15} className="animate-spin" /> : <UserRoundSearch size={15} />}{busy ? "Searching student records…" : "Search enrolled students"}</button>
+            <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">The uploaded image is processed for this search and is not stored as a student photo.</p>
+          </section>
+
+          <section aria-live="polite" className="min-w-0 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900 dark:text-white">Student search results</h3><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Only results that meet both active model thresholds are shown.</p></div>{studentResult && <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-200">{studentResult.enrolled_student_count} face profiles searched</span>}</div>
+            {busy && <LoadingMessage label="Comparing with enrolled student profiles…" />}
+            {!studentResult && !busy && <EmptyMessage icon={<UserRoundSearch size={25} />} title="No student search yet" description="Capture a face or upload a photo, then search the enrolled student directory." />}
+            {studentResult && !busy && <div className="mt-4 space-y-3">
+              <div className={`rounded-2xl border p-4 ${studentResult.found ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/70 dark:bg-emerald-950/30" : "border-amber-200 bg-amber-50 dark:border-amber-900/70 dark:bg-amber-950/30"}`}>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">{studentResult.found ? `${studentResult.matches.length} enrolled student match${studentResult.matches.length === 1 ? "" : "es"} found` : "No enrolled student match found"}</p>
+                <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">Searched {studentResult.enrolled_student_count} enrolled face profiles using {studentResult.compared_models.join(" + ")}. {studentResult.score_note}</p>
+              </div>
+              {studentResult.matches.map((student) => <article key={`${student.roll_no}-${student.email}`} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-bold text-slate-900 dark:text-white">{student.name}</h4><p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{student.roll_no || "No roll number"} · {student.major || "Major not set"} · {student.academic_year || "Year not set"}</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{student.email}</p></div><div className="text-right"><p className="text-lg font-black text-emerald-700 dark:text-emerald-300">{student.similarity_score_pct.toFixed(1)}%</p><p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Match score</p></div></div><div className="mt-3 flex flex-wrap gap-1.5">{studentResult.compared_models.map((model) => <span key={model} className="rounded-md bg-slate-100 px-2 py-1 font-mono text-[9px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">{model}: {student.model_distances[model]?.toFixed(4)} / {student.thresholds[model]?.toFixed(4)}</span>)}</div></article>)}
+            </div>}
           </section>
         </div>
       )}

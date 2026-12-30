@@ -9,25 +9,48 @@ create table if not exists public.users (
 
 alter table public.users
   add column if not exists auth_user_id uuid references auth.users(id) on delete cascade,
-  add column if not exists role text not null default 'user',
-  add column if not exists face_enrolled_at timestamp with time zone;
+  add column if not exists role text not null default 'student',
+  add column if not exists face_enrolled_at timestamp with time zone,
+  add column if not exists major text,
+  add column if not exists academic_year text,
+  add column if not exists roll_no text,
+  add column if not exists gender text;
+
+alter table public.users alter column role set default 'student';
+
+alter table public.users drop constraint if exists users_role_check;
+update public.users
+set role = case role when 'admin' then 'student_affairs' when 'user' then 'student' else role end;
+alter table public.users
+  add constraint users_role_check check (role in ('student_affairs', 'student'));
+
+alter table public.users drop constraint if exists users_major_check;
+alter table public.users add constraint users_major_check check (major is null or major in ('CS', 'CT'));
+alter table public.users drop constraint if exists users_academic_year_check;
+alter table public.users add constraint users_academic_year_check check (
+  academic_year is null or academic_year ~ '^[0-9]{4}-[0-9]{4}$'
+);
+alter table public.users drop constraint if exists users_roll_no_check;
+alter table public.users add constraint users_roll_no_check check (
+  roll_no is null or roll_no ~ '^STU\([0-9]{2}-[0-9]{2}\)-[0-9]{3}$'
+);
+alter table public.users drop constraint if exists users_gender_check;
+alter table public.users add constraint users_gender_check check (gender is null or gender in ('male', 'female'));
+alter table public.users drop constraint if exists users_roll_no_academic_year_check;
+alter table public.users add constraint users_roll_no_academic_year_check check (
+  roll_no is null or academic_year is null or (
+    substring(roll_no from 5 for 2) = right(split_part(academic_year, '-', 1), 2)
+    and substring(roll_no from 8 for 2) = right(split_part(academic_year, '-', 2), 2)
+  )
+);
 
 create unique index if not exists users_auth_user_id_key
   on public.users(auth_user_id)
   where auth_user_id is not null;
 
-do $$
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'users_role_check'
-      and conrelid = 'public.users'::regclass
-  ) then
-    alter table public.users
-      add constraint users_role_check check (role in ('admin', 'user'));
-  end if;
-end;
-$$;
+create unique index if not exists users_roll_no_key
+  on public.users(roll_no)
+  where roll_no is not null;
 
 create table if not exists public.face_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -48,7 +71,7 @@ create table if not exists public.notifications (
   created_at timestamp with time zone not null default now()
 );
 
--- Shared alerts are visible to administrators; each administrator has a
+-- Shared alerts are visible to Student Affairs; each staff member has a
 -- separate read marker so one person's read state does not affect another's.
 create table if not exists public.workspace_notifications (
   id uuid primary key default gen_random_uuid(),
@@ -114,6 +137,19 @@ create table if not exists public.recognition_history (
   created_at timestamp with time zone not null default now()
 );
 
+create table if not exists public.notices (
+  id uuid primary key default gen_random_uuid(),
+  title varchar(140) not null,
+  body text not null,
+  published boolean not null default true,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now()
+);
+
+create index if not exists notices_published_created_idx
+  on public.notices(published, created_at desc);
+
 -- Keep this migration for existing installs created before images were kept
 -- with history entries.
 alter table public.recognition_history
@@ -153,15 +189,23 @@ set search_path = ''
 as $$
 begin
   if new.email is not null then
-    insert into public.users as existing_profile (name, email, auth_user_id)
+    insert into public.users as existing_profile (name, email, auth_user_id, major, academic_year, roll_no, gender)
     values (
       coalesce(nullif(btrim(new.raw_user_meta_data ->> 'name'), ''), split_part(new.email, '@', 1)),
       new.email,
-      new.id
+      new.id,
+      case when new.raw_user_meta_data ->> 'major' in ('CS', 'CT') then new.raw_user_meta_data ->> 'major' else null end,
+      case when new.raw_user_meta_data ->> 'academic_year' ~ '^[0-9]{4}-[0-9]{4}$' then new.raw_user_meta_data ->> 'academic_year' else null end,
+      case when new.raw_user_meta_data ->> 'roll_no' ~ '^STU\([0-9]{2}-[0-9]{2}\)-[0-9]{3}$' then upper(new.raw_user_meta_data ->> 'roll_no') else null end,
+      case when new.raw_user_meta_data ->> 'gender' in ('male', 'female') then new.raw_user_meta_data ->> 'gender' else null end
     )
     on conflict (email) do update
       set auth_user_id = coalesce(existing_profile.auth_user_id, excluded.auth_user_id),
-          name = excluded.name;
+          name = excluded.name,
+          major = coalesce(excluded.major, existing_profile.major),
+          academic_year = coalesce(excluded.academic_year, existing_profile.academic_year),
+          roll_no = coalesce(excluded.roll_no, existing_profile.roll_no),
+          gender = coalesce(excluded.gender, existing_profile.gender);
   end if;
 
   return new;
@@ -174,12 +218,16 @@ create trigger on_auth_user_created_add_public_user
   for each row execute function public.create_public_user_for_auth_user();
 
 -- Backfill accounts created before the trigger was installed. Existing roles
--- are preserved; new accounts always start as regular users.
-insert into public.users as existing_profile (name, email, auth_user_id)
+-- are preserved; new accounts always start as students.
+insert into public.users as existing_profile (name, email, auth_user_id, major, academic_year, roll_no, gender)
 select
   coalesce(nullif(btrim(auth_user.raw_user_meta_data ->> 'name'), ''), split_part(auth_user.email, '@', 1)),
   auth_user.email,
-  auth_user.id
+  auth_user.id,
+  case when auth_user.raw_user_meta_data ->> 'major' in ('CS', 'CT') then auth_user.raw_user_meta_data ->> 'major' else null end,
+  case when auth_user.raw_user_meta_data ->> 'academic_year' ~ '^[0-9]{4}-[0-9]{4}$' then auth_user.raw_user_meta_data ->> 'academic_year' else null end,
+  case when auth_user.raw_user_meta_data ->> 'roll_no' ~ '^STU\([0-9]{2}-[0-9]{2}\)-[0-9]{3}$' then upper(auth_user.raw_user_meta_data ->> 'roll_no') else null end,
+  case when auth_user.raw_user_meta_data ->> 'gender' in ('male', 'female') then auth_user.raw_user_meta_data ->> 'gender' else null end
 from auth.users as auth_user
 where auth_user.email is not null
 on conflict (email) do update
@@ -196,7 +244,7 @@ as $$
     select 1
     from public.users as profile
     where profile.auth_user_id = (select auth.uid())
-      and profile.role = 'admin'
+      and profile.role = 'student_affairs'
   );
 $$;
 
@@ -207,22 +255,22 @@ security definer
 set search_path = ''
 as $$
 declare
-  admin_count integer;
+  affairs_count integer;
 begin
   if not public.is_admin() then
-    raise exception 'Only admins can change user roles' using errcode = '42501';
+  raise exception 'Only Student Affairs staff can change access roles' using errcode = '42501';
   end if;
 
-  if new_role not in ('admin', 'user') then
-    raise exception 'Role must be admin or user' using errcode = '22023';
+  if new_role not in ('student_affairs', 'student') then
+    raise exception 'Role must be student_affairs or student' using errcode = '22023';
   end if;
 
-  if new_role = 'user' then
-    select count(*) into admin_count from public.users where role = 'admin';
-    if admin_count <= 1 and exists (
-      select 1 from public.users where auth_user_id = target_user_id and role = 'admin'
+  if new_role = 'student' then
+    select count(*) into affairs_count from public.users where role = 'student_affairs';
+    if affairs_count <= 1 and exists (
+      select 1 from public.users where auth_user_id = target_user_id and role = 'student_affairs'
     ) then
-      raise exception 'The last admin cannot be demoted' using errcode = '23514';
+      raise exception 'The last student affairs account cannot be demoted' using errcode = '23514';
     end if;
   end if;
 
@@ -240,6 +288,7 @@ alter table public.workspace_notifications enable row level security;
 alter table public.workspace_notification_reads enable row level security;
 alter table public.notification_devices enable row level security;
 alter table public.recognition_history enable row level security;
+alter table public.notices enable row level security;
 
 do $$
 declare
@@ -251,7 +300,7 @@ begin
     where schemaname = 'public'
       and tablename in (
         'users', 'face_profiles', 'notifications', 'workspace_notifications',
-        'workspace_notification_reads', 'recognition_history'
+        'workspace_notification_reads', 'recognition_history', 'notices'
       )
   loop
     execute format('drop policy if exists %I on public.%I', existing_policy.policyname, existing_policy.tablename);
@@ -259,20 +308,20 @@ begin
 end;
 $$;
 
-create policy "Read own profile or admin directory"
+create policy "Read own profile or student affairs directory"
   on public.users for select to authenticated
   using (auth_user_id = (select auth.uid()) or (select public.is_admin()));
 
-create policy "Admins can create profiles"
+create policy "Student affairs can create student profiles"
   on public.users for insert to authenticated
-  with check ((select public.is_admin()) and auth_user_id is null and role = 'user');
+  with check ((select public.is_admin()) and auth_user_id is null and role = 'student');
 
-create policy "Update own profile or admin directory"
+create policy "Update own profile or Student Affairs directory"
   on public.users for update to authenticated
   using (auth_user_id = (select auth.uid()) or (select public.is_admin()))
   with check (auth_user_id = (select auth.uid()) or (select public.is_admin()));
 
-create policy "Admins can delete profiles"
+create policy "Student affairs can delete profiles"
   on public.users for delete to authenticated
   using ((select public.is_admin()));
 
@@ -293,32 +342,32 @@ create policy "Delete own notifications"
   on public.notifications for delete to authenticated
   using (user_id = (select auth.uid()));
 
-create policy "Admins can read workspace notifications"
+create policy "Student Affairs can read workspace notifications"
   on public.workspace_notifications for select to authenticated
   using ((select public.is_admin()));
 
-create policy "Admins can create workspace notifications"
+create policy "Student Affairs can create workspace notifications"
   on public.workspace_notifications for insert to authenticated
   with check ((select public.is_admin()) and created_by = (select auth.uid()));
 
-create policy "Admins can delete workspace notifications"
+create policy "Student Affairs can delete workspace notifications"
   on public.workspace_notifications for delete to authenticated
   using ((select public.is_admin()));
 
-create policy "Admins can read own workspace notification state"
+create policy "Student Affairs can read own workspace notification state"
   on public.workspace_notification_reads for select to authenticated
   using ((select public.is_admin()) and user_id = (select auth.uid()));
 
-create policy "Admins can create own workspace notification state"
+create policy "Student Affairs can create own workspace notification state"
   on public.workspace_notification_reads for insert to authenticated
   with check ((select public.is_admin()) and user_id = (select auth.uid()));
 
-create policy "Admins can update own workspace notification state"
+create policy "Student Affairs can update own workspace notification state"
   on public.workspace_notification_reads for update to authenticated
   using ((select public.is_admin()) and user_id = (select auth.uid()))
   with check ((select public.is_admin()) and user_id = (select auth.uid()));
 
-create policy "Admins can delete own workspace notification state"
+create policy "Student Affairs can delete own workspace notification state"
   on public.workspace_notification_reads for delete to authenticated
   using ((select public.is_admin()) and user_id = (select auth.uid()));
 
@@ -334,11 +383,29 @@ create policy "Delete own recognition history"
   on public.recognition_history for delete to authenticated
   using (user_id = (select auth.uid()));
 
+create policy "Students and student affairs can read notices"
+  on public.notices for select to authenticated
+  using (published or (select public.is_admin()));
+
+create policy "Student affairs can publish notices"
+  on public.notices for insert to authenticated
+  with check ((select public.is_admin()) and created_by = (select auth.uid()));
+
+create policy "Student affairs can update notices"
+  on public.notices for update to authenticated
+  using ((select public.is_admin()))
+  with check ((select public.is_admin()));
+
+create policy "Student affairs can delete notices"
+  on public.notices for delete to authenticated
+  using ((select public.is_admin()));
+
 -- Face vectors are biometric data. Browser roles receive no table access;
 -- only the authenticated Python service uses the server-only service key.
 revoke all on public.face_profiles from public, anon, authenticated;
 revoke all on public.notifications from public, anon;
 revoke all on public.workspace_notifications, public.workspace_notification_reads from public, anon, authenticated;
+revoke all on public.notices from public, anon, authenticated;
 revoke all on public.notification_devices from public, anon, authenticated;
 revoke all on public.recognition_history from public, anon, authenticated;
 revoke all on public.users from anon;
@@ -352,7 +419,7 @@ grant select, insert, delete on public.workspace_notifications to authenticated;
 grant select, insert, update, delete on public.workspace_notification_reads to authenticated;
 grant select, insert, delete on public.recognition_history to authenticated;
 grant usage, select on sequence public.users_id_seq to authenticated;
-grant all on public.users, public.face_profiles, public.recognition_history, public.notifications, public.workspace_notifications, public.workspace_notification_reads, public.notification_devices to service_role;
+grant all on public.users, public.face_profiles, public.recognition_history, public.notifications, public.workspace_notifications, public.workspace_notification_reads, public.notification_devices, public.notices to service_role;
 
 -- Recognition history photos are private and can only be accessed inside the
 -- signed-in owner's folder. The UI uses signed URLs for previews.
@@ -414,4 +481,4 @@ create policy "Users can delete their own avatar files"
 
 -- After the first account has registered and confirmed its email, promote it
 -- once in the SQL Editor (replace the address with your own):
--- update public.users set role = 'admin' where email = 'you@example.com';
+-- update public.users set role = 'student_affairs' where email = 'you@example.com';

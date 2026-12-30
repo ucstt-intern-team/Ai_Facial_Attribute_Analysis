@@ -128,13 +128,13 @@ export default function ConfirmEmailLink({
         <div className="mt-6 flex size-12 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-300">
           {isValidLink ? <MailCheck size={23} /> : <Fingerprint size={23} />}
         </div>
-        <p className="mt-6 text-[10px] font-bold tracking-[0.25em] text-cyan-400">FACEBRIDGE ACCOUNT</p>
+        <p className="mt-6 text-[10px] font-bold tracking-[0.25em] text-cyan-400">CAMPUS ENROLLMENT ACCOUNT</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">
           {isInvite ? "Accept your invitation" : "Confirm password reset"}
         </h1>
         <p className="mt-2 text-sm leading-6 text-slate-400">
           {isInvite
-            ? "Continue to verify this invitation and create your FaceBridge password."
+            ? "Continue to verify this invitation and create your Campus Enrollment password."
             : "Continue to verify this request and choose a new password."}
         </p>
 

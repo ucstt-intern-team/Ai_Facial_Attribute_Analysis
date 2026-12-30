@@ -49,13 +49,14 @@ const features = [
     href: "/recognition",
   },
   {
-    title: "Face Matching",
-    subtitle: "Check if two faces match",
+    title: "Face check and student search",
+    subtitle: "Private self-check or Student Affairs directory search",
     points: [
-      "Compare with your profile",
-      "Find a face in a group photo",
+      "Students compare only with their own enrolled profile",
+      "Student Affairs can search enrolled student faces",
+      "Student Affairs can search a group photo",
       "Calculate similarity distance",
-      "View matching results",
+      "Review matching results",
     ],
     image:
       "https://cdn.sanity.io/images/n3llol44/production/e8f2978219f25f29ca668c560a6ec3bb0a47dca0-1024x1024.png",
@@ -89,24 +90,24 @@ const colorStyles = {
 };
 
 const content = {
-  badge: "ABOUT FACEBRIDGE",
-  heroTitle: "Face tools in one place.",
-  heroHighlight: "Made easier to use.",
+  badge: "ABOUT CAMPUS ENROLLMENT",
+  heroTitle: "Student services in one place.",
+  heroHighlight: "Enrollment, faces, and notices.",
   heroDescription:
-    "FaceBridge brings face enrollment, photo review, and face matching together in one workspace.",
+    "Campus Enrollment brings student records, face enrollment, student face search, recognition, and university notices together in one workspace.",
   whyLabel: "WHAT IT HELPS WITH",
-  whyTitle: "A clearer way to work with face images",
+  whyTitle: "One workspace for student enrollment",
   whyDescription:
-    "Use one workspace to set up a face profile, review photos, and compare faces.",
+    "Student Affairs manages invitations and student records. Students can manage their own face enrollment, run private face checks, and read university notices.",
   whySecond:
-    "Administrators can manage user access, while each signed-in person can work with their own face profile and activity.",
-  featureTitle: "Tools in FaceBridge",
-  featureDescription: "Choose the tool that fits the task you need to complete.",
+    "Student face search is restricted to Student Affairs. A student’s private face check compares an image only with that signed-in student’s enrolled profile.",
+  featureTitle: "Tools in Campus Enrollment",
+  featureDescription: "Choose the university service that fits your task.",
   privacyLabel: "RESPONSIBLE USE",
   privacyTitle: "Use face data thoughtfully",
   privacyDescription:
     "Face photos and profiles are sensitive. Upload only images you have permission to use. Similarity scores are estimates, not proof of identity, and results should be reviewed by a person.",
-  footer: "FaceBridge identity workspace",
+  footer: "Campus Enrollment · University student services",
 };
 
 export default function AboutPage() {
@@ -177,8 +178,8 @@ export default function AboutPage() {
                 <Eye size={20} />
               </div>
               <div>
-                <p className="text-sm font-semibold">FaceBridge workspace</p>
-                <p className="text-xs text-white/70">Tools for face images</p>
+                <p className="text-sm font-semibold">Campus Enrollment</p>
+                <p className="text-xs text-white/70">Student and face services</p>
               </div>
             </div>
           </div>

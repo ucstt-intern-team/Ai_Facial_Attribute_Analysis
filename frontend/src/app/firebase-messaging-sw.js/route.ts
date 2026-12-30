@@ -23,7 +23,7 @@ export async function GET() {
     const messaging = firebase.messaging();
     messaging.onBackgroundMessage((payload) => {
       const data = payload.data || {};
-      self.registration.showNotification(data.title || "FaceBridge", {
+      self.registration.showNotification(data.title || "Campus Enrollment", {
         body: data.body || "You have a new alert.",
         icon: "/facebridge-logo1.jpeg",
         data: { href: data.href || "/notifications" },

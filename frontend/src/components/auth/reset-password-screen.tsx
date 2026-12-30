@@ -43,7 +43,7 @@ export default function ResetPasswordScreen() {
     setIsInvitation(inviteFlow);
     if (url.searchParams.has("error")) {
       setMessage(inviteFlow
-        ? "This invitation link is invalid or has expired. Ask your administrator to send a new invitation."
+        ? "This invitation link is invalid or has expired. Ask Student Affairs to send a new invitation."
         : "That password reset link is invalid or expired. Request a new one from the login page.");
       setChecking(false);
       return;
@@ -60,11 +60,11 @@ export default function ResetPasswordScreen() {
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (error) setMessage(inviteFlow
-        ? "Could not validate this invitation. Ask your administrator to resend the invitation."
+        ? "Could not validate this invitation. Ask Student Affairs to resend the invitation."
         : "Could not validate the reset link. Request a new one from the login page.");
       else if (data.session) setReady(true);
       else setMessage(inviteFlow
-        ? "This invitation link is invalid or expired. Ask your administrator to resend the invitation."
+        ? "This invitation link is invalid or expired. Ask Student Affairs to resend the invitation."
         : "That password reset link is invalid or expired. Request a new one from the login page.");
       setChecking(false);
     });
@@ -94,7 +94,7 @@ export default function ResetPasswordScreen() {
             category: "security",
             event_type: isInvitation ? "password_setup_completed" : "password_reset_completed",
             title: isInvitation ? "Password set up" : "Password reset completed",
-            message: isInvitation ? "Your FaceBridge password was set up." : "Your FaceBridge account password was successfully changed.",
+            message: isInvitation ? "Your Campus Enrollment password was set up." : "Your Campus Enrollment password was successfully changed.",
             href: "/setting",
           }).select("id").single();
           if (notificationError) console.error("Could not save password reset alert:", notificationError.message);
@@ -118,7 +118,7 @@ export default function ResetPasswordScreen() {
       <section className="relative w-full max-w-[460px] overflow-hidden rounded-[30px] border border-white/10 bg-white/[0.055] p-7 shadow-[0_30px_100px_rgba(0,0,0,0.4)] backdrop-blur-3xl sm:p-10">
         <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/70 to-transparent" />
         <div className="flex size-12 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10 text-cyan-300"><Fingerprint size={23} /></div>
-        <p className="mt-6 text-[10px] font-bold tracking-[0.25em] text-cyan-400">{isInvitation ? "WELCOME TO FACEBRIDGE" : "ACCOUNT RECOVERY"}</p>
+        <p className="mt-6 text-[10px] font-bold tracking-[0.25em] text-cyan-400">{isInvitation ? "WELCOME TO CAMPUS ENROLLMENT" : "ACCOUNT RECOVERY"}</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight">{isInvitation ? "Create your password" : "Set a new password"}</h1>
         <p className="mt-2 text-sm leading-6 text-slate-400">Choose 6–12 characters with uppercase and lowercase letters, a number, and a special character. You can generate a suggestion below.</p>
 

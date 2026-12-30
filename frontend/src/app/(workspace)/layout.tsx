@@ -34,7 +34,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
         cookies(),
       ]);
 
-      if (profile?.role === "admin" || profile?.role === "user") {
+      if (profile?.role === "student_affairs" || profile?.role === "student") {
         initialRole = profile.role;
       }
       needsEmailOtp = !authSessionId

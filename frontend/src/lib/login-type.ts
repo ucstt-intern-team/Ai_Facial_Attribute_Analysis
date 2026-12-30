@@ -78,8 +78,11 @@ export function clearLoginType() {
 
 export function readLoginType(): AppRole {
   try {
-    return window.localStorage.getItem(LOGIN_TYPE_STORAGE_KEY) === "admin" ? "admin" : "user";
+    return window.localStorage.getItem(LOGIN_TYPE_STORAGE_KEY) === "student_affairs"
+      || window.localStorage.getItem(LOGIN_TYPE_STORAGE_KEY) === "admin"
+      ? "student_affairs"
+      : "student";
   } catch {
-    return "user";
+    return "student";
   }
 }

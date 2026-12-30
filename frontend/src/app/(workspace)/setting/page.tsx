@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { useWorkspacePage } from "../_components/workspace-page-context";
 import {
   Activity,
   ArrowRight,
@@ -336,8 +337,20 @@ type TabName = "models" | "workflow";
 ========================================== */
 
 export default function InformationRetrievalPage() {
+  const { role } = useWorkspacePage();
   const [activeTab, setActiveTab] = useState<TabName>("models");
   const [activeWorkflow, setActiveWorkflow] = useState(0);
+
+  if (role !== "student_affairs") {
+    return (
+      <main className="flex min-h-[50vh] items-center justify-center px-5 py-12">
+        <section className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">Student Affairs access required</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Model information is available to Student Affairs staff.</p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="relative flex min-h-full w-full min-w-0 flex-1 flex-col overflow-x-clip bg-transparent px-3 py-4 text-slate-900 dark:bg-transparent dark:text-white min-[480px]:px-4 sm:px-6 sm:py-6 lg:px-8">
@@ -352,7 +365,7 @@ export default function InformationRetrievalPage() {
             <div className="w-full min-w-0">
               <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[10px] font-bold tracking-widest text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
                 <Sparkles size={14} />
-                FACEBRIDGE AI TECHNOLOGY
+                UNIVERSITY ENROLLMENT TECHNOLOGY
               </div>
 
               <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
@@ -360,7 +373,7 @@ export default function InformationRetrievalPage() {
               </h1>
 
               <p className="mt-3 w-full max-w-2xl text-xs leading-6 text-slate-300 min-[480px]:text-sm sm:leading-7">
-                Explore FaceBridge models and workflows.
+                Review the face analysis models and university enrollment workflows used by this system.
               </p>
             </div>
 
@@ -509,7 +522,7 @@ export default function InformationRetrievalPage() {
                 </div>
 
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Key technologies used by FaceBridge.
+                  Key technologies used by Campus Enrollment.
                 </p>
               </div>
 
@@ -616,7 +629,7 @@ export default function InformationRetrievalPage() {
 
                 <div className="mt-6 max-w-2xl">
                   <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
-                    How FaceBridge Works
+                    How Campus Enrollment Works
                   </h2>
 
                   <p className="mt-3 text-sm leading-7 text-slate-500 dark:text-slate-400">
@@ -994,7 +1007,7 @@ export default function InformationRetrievalPage() {
           <div className="flex items-center justify-center gap-2">
             <Sparkles size={14} className="text-blue-500" />
             <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              FaceBridge
+              Campus Enrollment
             </p>
           </div>
 

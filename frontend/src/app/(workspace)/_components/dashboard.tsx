@@ -48,7 +48,7 @@ type ActiveDialog =
   | null;
 
 const userSelect =
-  "id,auth_user_id,name,email,role,face_enrolled_at,created_at";
+  "id,auth_user_id,name,email,role,major,academic_year,roll_no,gender,face_enrolled_at,created_at";
 
 const notificationSelect =
   "id,user_id,category,event_type,title,message,href,read_at,created_at";
@@ -78,7 +78,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
 
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [role, setRole] = useState<AppRole>(initialRole ?? "user");
+  const [role, setRole] = useState<AppRole>(initialRole ?? "student");
   const [roleResolved, setRoleResolved] = useState(initialRole !== null);
   const [faceEnrolledAt, setFaceEnrolledAt] = useState<string | null>(null);
 
@@ -167,7 +167,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
     ) => {
       const supabase = supabaseRef.current;
 
-      if (!supabase || role !== "admin") return null;
+      if (!supabase || role !== "student_affairs") return null;
 
       try {
         const {
@@ -324,13 +324,13 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
           (user) => user.auth_user_id === authUserId,
         );
 
-        const nextRole = profile?.role ?? "user";
+        const nextRole = profile?.role ?? "student";
 
         let workspaceNotifications: NotificationRow[] = [];
 
-        // Only admins can load shared workspace notifications.
+        // Only Student Affairs can load shared university notifications.
 
-        if (nextRole === "admin") {
+        if (nextRole === "student_affairs") {
           workspaceNotifications = await loadWorkspaceNotifications(
             authUserId,
             expirationCutoff,
@@ -357,7 +357,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
         const currentPath = pathnameRef.current;
 
         if (
-          nextRole !== "admin" &&
+          nextRole !== "student_affairs" &&
           (currentPath === "/identityregistry" || currentPath === "/setting")
         ) {
           router.replace("/home");
@@ -473,7 +473,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
 
           setNotifications([]);
           setUsers([]);
-          setRole("user");
+          setRole("student");
           setRoleResolved(false);
           setFaceEnrolledAt(null);
           setDataError("");
@@ -534,7 +534,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
 // =========================================
 
 useEffect(() => {
-  if (!session || role !== "admin") return;
+  if (!session || role !== "student_affairs") return;
 
   const supabase = supabaseRef.current;
   if (!supabase) return;
@@ -580,15 +580,19 @@ useEffect(() => {
   async function createUser(input: UserInput) {
     const supabase = supabaseRef.current;
 
-    if (!supabase || role !== "admin") return;
+    if (!supabase || role !== "student_affairs") return;
 
     if (
       !input.name ||
       input.name.length > 100 ||
       !input.email ||
-      input.email.length > 150
+      input.email.length > 150 ||
+      !input.major ||
+      !input.academic_year ||
+      !input.roll_no ||
+      !input.gender
     ) {
-      notify("error", "Enter a name and a valid email address.");
+      notify("error", "Enter the student’s name, valid email, major, academic year, roll number, and gender.");
       return;
     }
 
@@ -610,8 +614,8 @@ useEffect(() => {
 
       void writeWorkspaceNotification(
         "identity_created",
-        "User invited",
-        `${input.name} was invited to join FaceBridge.`,
+        "Student invited",
+        `${input.name} was invited to join the university enrollment system.`,
         "/identityregistry",
       );
     } catch (error) {
@@ -628,38 +632,38 @@ useEffect(() => {
   async function updateUser(user: UserRow, input: UserInput) {
     const supabase = supabaseRef.current;
 
-    if (!supabase || role !== "admin") return;
+    if (!supabase || role !== "student_affairs") return;
 
     if (!input.name || input.name.length > 100) {
-      notify("error", "Enter a valid name.");
+      notify("error", "Enter a valid student name.");
       return;
     }
 
     setBusy(true);
 
     try {
-      const { data, error } = await supabase
-        .from("users")
-        .update({ name: input.name })
-        .eq("id", user.id)
-        .select(userSelect)
-        .single();
-
-      if (error) throw error;
+      const response = await fetch(`/api/admin/users/${user.auth_user_id || user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const result = await response.json().catch(() => ({})) as { user?: UserRow; error?: string };
+      if (!response.ok || !result.user) throw new Error(result.error || "Could not update the student record.");
+      const data = result.user;
 
       setUsers((current) =>
         current.map((row) =>
-          row.id === data.id ? (data as UserRow) : row,
+            row.id === data.id ? data : row,
         ),
       );
 
       setDialog(null);
-      notify("success", "Identity updated.");
+      notify("success", "Student record updated.");
 
       void writeWorkspaceNotification(
         "identity_updated",
-        "User updated",
-        `${data.name} was updated in the user registry.`,
+        "Student record updated",
+        `${data.name} was updated in the student registry.`,
         "/identityregistry",
       );
     } catch (error) {
@@ -676,7 +680,7 @@ useEffect(() => {
   async function deleteUser(user: UserRow) {
     const supabase = supabaseRef.current;
 
-    if (!supabase || role !== "admin") return;
+    if (!supabase || role !== "student_affairs") return;
 
     setBusy(true);
 
@@ -720,8 +724,8 @@ useEffect(() => {
 
       void writeWorkspaceNotification(
         "identity_deleted",
-        "User removed",
-        `${user.name} was removed from the user registry.`,
+        "Student record removed",
+        `${user.name} was removed from the student registry.`,
         "/identityregistry",
       );
     } catch (error) {
@@ -740,7 +744,7 @@ useEffect(() => {
 
     if (
       !supabase ||
-      role !== "admin" ||
+      role !== "student_affairs" ||
       !user.auth_user_id ||
       user.role === newRole
     ) {
@@ -767,7 +771,7 @@ useEffect(() => {
 
       notify(
         "success",
-        `${user.name} is now ${newRole === "admin" ? "an admin" : "a user"}.`,
+        `${user.name} now has the ${newRole === "student_affairs" ? "Student Affairs" : "Student"} role.`,
       );
 
       void writeWorkspaceNotification(
@@ -781,7 +785,7 @@ useEffect(() => {
         setRole(newRole);
 
         if (
-          newRole !== "admin" &&
+          newRole !== "student_affairs" &&
           (activeTab === "users" || activeTab === "setting")
         ) {
           router.replace("/home");
@@ -816,7 +820,7 @@ useEffect(() => {
       "security",
       "sign_out",
       "Signed out",
-      "Your FaceBridge session was signed out.",
+      "Your Campus Enrollment session was signed out.",
       "/login",
     );
   }
@@ -987,7 +991,7 @@ useEffect(() => {
     }
 
     if (
-      role !== "admin" &&
+      role !== "student_affairs" &&
       (tab === "users" || tab === "setting")
     ) {
       return;
@@ -1016,7 +1020,7 @@ useEffect(() => {
 
     try {
       if (notification.category === "workspace") {
-        if (role !== "admin") return;
+        if (role !== "student_affairs") return;
 
         const { error } = await supabase
           .from("workspace_notification_reads")
@@ -1080,9 +1084,9 @@ useEffect(() => {
       if (securityError) throw securityError;
 
       // Shared workspace notifications:
-      // Only this admin's read status is changed.
+      // Only this Student Affairs user's read status is changed.
 
-      if (role === "admin") {
+      if (role === "student_affairs") {
         const unreadWorkspace = notifications.filter(
           (item) =>
             item.category === "workspace" &&
@@ -1134,7 +1138,7 @@ useEffect(() => {
 
     try {
       if (notification.category === "workspace") {
-        if (role !== "admin") return false;
+        if (role !== "student_affairs") return false;
 
         const { error } = await supabase
           .from("workspace_notifications")
@@ -1238,7 +1242,7 @@ useEffect(() => {
     "there";
 
   const visibleNotifications =
-    role === "admin"
+    role === "student_affairs"
       ? notifications
       : notifications.filter(
           (notification) =>
@@ -1344,7 +1348,7 @@ useEffect(() => {
 )}
         </main>
 
-        {dialog?.kind === "create-user" && role === "admin" && (
+        {dialog?.kind === "create-user" && role === "student_affairs" && (
           <CreateUserDialog
             busy={busy}
             onClose={() => setDialog(null)}
@@ -1352,7 +1356,7 @@ useEffect(() => {
           />
         )}
 
-        {dialog?.kind === "update-user" && role === "admin" && (
+        {dialog?.kind === "update-user" && role === "student_affairs" && (
           <UpdateUserDialog
             user={dialog.user}
             busy={busy}
@@ -1363,7 +1367,7 @@ useEffect(() => {
           />
         )}
 
-        {dialog?.kind === "delete-user" && role === "admin" && (
+        {dialog?.kind === "delete-user" && role === "student_affairs" && (
           <DeleteUserDialog
             user={dialog.user}
             busy={busy}

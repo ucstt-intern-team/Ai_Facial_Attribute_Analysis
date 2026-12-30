@@ -123,7 +123,7 @@ export default function VerifyOtpPage() {
           category: "security",
           event_type: "sign_in",
           title: "New sign-in",
-          message: "Your FaceBridge account was signed in with email, password, and an email verification code.",
+          message: "Your Campus Enrollment account was signed in with email, password, and an email verification code.",
           href: "/setting",
         }).select("id").single();
         if (notificationError) console.error("Could not save sign-in alert:", notificationError.message);
@@ -181,7 +181,7 @@ export default function VerifyOtpPage() {
       <div className="pointer-events-none fixed -left-40 -top-40 size-[480px] rounded-full bg-blue-600/15 blur-[150px]" />
       <section className="relative w-full max-w-[470px] rounded-[28px] border border-white/10 bg-[#111b2b]/95 p-7 shadow-2xl shadow-black/30 sm:p-9">
         <div className="flex size-14 items-center justify-center rounded-2xl border border-cyan-300/15 bg-cyan-300/10 text-cyan-300"><Fingerprint size={27} /></div>
-        <p className="mt-7 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-cyan-300">FaceBridge account security</p>
+        <p className="mt-7 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-cyan-300">Campus Enrollment account security</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Check your email</h1>
         <p className="mt-3 text-sm leading-6 text-slate-400">
           Enter the six-digit code we sent to <span className="font-semibold text-slate-200">{email || "the email address on your account"}</span>.

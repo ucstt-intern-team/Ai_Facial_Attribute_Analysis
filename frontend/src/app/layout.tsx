@@ -3,8 +3,8 @@ import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FaceBridge",
-  description: "A shared workspace for user management and face analysis tools.",
+  title: "Campus Enrollment",
+  description: "University student enrollment, face services, notices, and account access.",
   icons: { icon: "/facebridge-logo1.jpeg" },
 };
 

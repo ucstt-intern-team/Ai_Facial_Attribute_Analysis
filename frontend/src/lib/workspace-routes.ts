@@ -8,6 +8,7 @@ export const workspaceTabPaths: Record<AppTab, string> = {
   "video-search": "/videosearch",
   "face-matching": "/facematching",
   face: "/faceenrollment",
+  notices: "/notices",
   setting: "/setting",
   about: "/about",
 };

@@ -31,7 +31,7 @@ export default function HomePage() {
     onNavigate,
   } = useWorkspacePage();
 
-  const isAdmin = role === "admin";
+  const isAdmin = role === "student_affairs";
   const faceEnrolled = Boolean(faceEnrolledAt);
 
   const onNavigateNotifications = () => onNavigate("notifications");
@@ -79,7 +79,7 @@ export default function HomePage() {
             <div>
               <p className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-700 dark:text-blue-200">
                 <span className="size-1.5 rounded-full bg-blue-500 dark:bg-blue-400" />
-                FaceBridge
+                Campus Enrollment
                 <span className="text-slate-300 dark:text-white/30">/</span>
                 Dashboard
               </p>
@@ -93,8 +93,8 @@ export default function HomePage() {
 
               <p className="mt-4 max-w-[510px] text-sm leading-6 text-slate-600 dark:text-[#b8c8da] sm:text-[15px]">
                 {isAdmin
-                  ? "Review user access, face enrollment, and security activity across your workspace."
-                  : "Check your face profile, open the recognition tools, and stay up to date with account alerts."}
+                  ? "Manage student records, access roles, face enrollment, notices, and university activity."
+                  : "Check your face profile, use recognition tools, and stay up to date with university notices."}
               </p>
 
               <div className="mt-6 flex flex-wrap gap-2.5">
@@ -137,7 +137,7 @@ export default function HomePage() {
 
               <span className="font-mono uppercase tracking-[0.12em]">
                 {isAdmin
-                  ? `${users.length.toString().padStart(2, "0")} registered users`
+                  ? `${users.length.toString().padStart(2, "0")} student records`
                   : faceEnrolled
                     ? "Face profile enrolled"
                     : "Face profile not enrolled"}
@@ -161,13 +161,13 @@ export default function HomePage() {
 
         <MetricCard
           index="01"
-          label={isAdmin ? "User registry" : "Your face profile"}
+          label={isAdmin ? "Student registry" : "Your face profile"}
           value={isAdmin ? users.length : Number(faceEnrolled)}
           detail={
             isAdmin
               ? users.length === 1
-                ? "registered user"
-                : "registered users"
+                ? "student record"
+                : "student records"
               : faceEnrolled
                 ? "enrolled and ready"
                 : "enrollment needed"
@@ -200,7 +200,7 @@ export default function HomePage() {
 
       </section>
 
-      {/* Recent Activity and User Registry */}
+      {/* Recent activity and Student Affairs directory */}
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(330px,.75fr)]">
 
         {/* Recent Activity */}
@@ -326,7 +326,7 @@ export default function HomePage() {
         {/* Right Side */}
         <div className="space-y-5">
 
-          {/* User Registry - Admin Only */}
+          {/* Student registry - Student Affairs only */}
           {isAdmin && (
 
             <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white transition-colors dark:border-slate-700 dark:bg-[#111c2e]">
@@ -339,14 +339,14 @@ export default function HomePage() {
                   </p>
 
                   <h3 className="mt-1 text-[17px] font-semibold tracking-[-0.02em] text-slate-900 dark:text-white">
-                    User registry
+                    Student registry
                   </h3>
                 </div>
 
                 <button
                   type="button"
                   onClick={onNavigateUsers}
-                  aria-label="Open user registry"
+                  aria-label="Open student registry"
                   className="flex size-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-blue-50 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-blue-400/10 dark:hover:text-blue-300"
                 >
                   <ArrowUpRight size={16} />

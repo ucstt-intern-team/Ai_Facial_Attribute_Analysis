@@ -568,6 +568,134 @@ def match_enrolled_faces(
     }
 
 
+@app.post("/face/search-students")
+def search_enrolled_students_by_face(
+    file: UploadFile = File(...),
+    identity: tuple[str, Client] = Depends(authenticated_user),
+) -> dict[str, Any]:
+    """Search the enrolled student roster; only student-affairs staff may call this."""
+    user_id, supabase = identity
+    enforce_rate_limit(f"student-face-search:user:{user_id}", 20)
+    if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Choose a JPEG, PNG, or WebP image.")
+
+    try:
+        actor_response = (
+            supabase.table("users")
+            .select("role")
+            .eq("auth_user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        if (actor_response.data or {}).get("role") != "student_affairs":
+            raise HTTPException(status_code=403, detail="Student affairs access is required for university face search.")
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.exception("Could not verify student affairs role for face search")
+        raise HTTPException(status_code=502, detail="Your student affairs access could not be checked.") from error
+
+    image = decode_image(file.file.read(MAX_IMAGE_BYTES + 1))
+    settings = get_face_settings()
+    model_names = settings["embedding_models"]
+    active_profile_model = profile_model_for(model_names)
+    _, _, face_box, angle, _ = face_pose_features(
+        image,
+        "student search image",
+        min_detection_confidence=settings["landmark_detection_confidence"],
+    )
+    query_vectors = embeddings_for(aligned_face_crop(image, face_box, angle), model_names)
+    thresholds = {
+        "Facenet512": settings["facenet512_threshold"],
+        "ArcFace": settings["arcface_threshold"],
+    }
+
+    try:
+        students_response = (
+            supabase.table("users")
+            .select("auth_user_id,name,email,major,academic_year,roll_no")
+            .eq("role", "student")
+            .not_.is_("auth_user_id", "null")
+            .limit(1000)
+            .execute()
+        )
+        students = students_response.data or []
+        student_ids = [row["auth_user_id"] for row in students if row.get("auth_user_id")]
+        if not student_ids:
+            return {
+                "found": False,
+                "matches": [],
+                "enrolled_student_count": 0,
+                "model": active_profile_model,
+                "compared_models": model_names,
+                "score_note": "Similarity is a ranking score, not a probability or proof of identity.",
+            }
+        profiles_response = (
+            supabase.table("face_profiles")
+            .select("user_id,embeddings,model")
+            .in_("user_id", student_ids)
+            .limit(1000)
+            .execute()
+        )
+        students_by_id = {row["auth_user_id"]: row for row in students}
+        profiles = profiles_response.data or []
+    except Exception as error:
+        logger.exception("Could not load student records for university face search")
+        raise HTTPException(status_code=502, detail="The enrolled student directory could not be searched.") from error
+
+    matches: list[dict[str, Any]] = []
+    for profile in profiles:
+        if profile.get("model") != active_profile_model:
+            continue
+        stored_vectors = profile.get("embeddings")
+        if not isinstance(stored_vectors, dict):
+            continue
+
+        distances: dict[str, float] = {}
+        similarity_scores: list[float] = []
+        valid_profile = True
+        for model_name in model_names:
+            stored = stored_vectors.get(model_name)
+            if not isinstance(stored, list) or len(stored) != len(query_vectors[model_name]):
+                valid_profile = False
+                break
+            stored_vector = np.asarray(stored, dtype=np.float32)
+            magnitude = float(np.linalg.norm(stored_vector))
+            if not np.isfinite(stored_vector).all() or not math.isfinite(magnitude) or magnitude <= 0:
+                valid_profile = False
+                break
+            stored_vector = stored_vector / magnitude
+            distance = float(np.linalg.norm(stored_vector - query_vectors[model_name]))
+            distances[model_name] = distance
+            similarity_scores.append(max(0.0, min(1.0, 1.0 - distance * distance / 2.0)) * 100)
+
+        if not valid_profile or not all(distances[name] <= thresholds[name] for name in model_names):
+            continue
+        student = students_by_id.get(profile.get("user_id"))
+        if not student:
+            continue
+        matches.append({
+            "name": student.get("name") or "Student",
+            "email": student.get("email") or "",
+            "major": student.get("major"),
+            "academic_year": student.get("academic_year"),
+            "roll_no": student.get("roll_no"),
+            "similarity_score_pct": round(sum(similarity_scores) / len(similarity_scores), 1),
+            "model_distances": {name: round(value, 4) for name, value in distances.items()},
+            "thresholds": thresholds,
+        })
+
+    matches.sort(key=lambda candidate: candidate["similarity_score_pct"], reverse=True)
+    return {
+        "found": bool(matches),
+        "matches": matches[:10],
+        "enrolled_student_count": len(profiles),
+        "model": active_profile_model,
+        "compared_models": model_names,
+        "score_note": "Similarity is a ranking score, not a probability or proof of identity.",
+    }
+
+
 def face_region_from_landmarks(
     image: np.ndarray,
     face_landmarks: Any,
