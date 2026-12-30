@@ -11,7 +11,7 @@ export type AppTab =
   | "setting"
   | "about";
 
-export type NotificationCategory = "security" | "workspace";
+export type NotificationCategory = "security" | "workspace" | "notice";
 
 export type NotificationRow = {
   id: string;

@@ -23,9 +23,9 @@ export async function GET() {
     const messaging = firebase.messaging();
     messaging.onBackgroundMessage((payload) => {
       const data = payload.data || {};
-      self.registration.showNotification(data.title || "Campus Enrollment", {
+      self.registration.showNotification(data.title || "SSRS", {
         body: data.body || "You have a new alert.",
-        icon: "/facebridge-logo1.jpeg",
+        icon: "/ssrs-icon-192.png",
         data: { href: data.href || "/notifications" },
       });
     });

@@ -522,7 +522,7 @@ export default function InformationRetrievalPage() {
                 </div>
 
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
-                  Key technologies used by Campus Enrollment.
+                  Key technologies used by SSRS.
                 </p>
               </div>
 
@@ -629,7 +629,7 @@ export default function InformationRetrievalPage() {
 
                 <div className="mt-6 max-w-2xl">
                   <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
-                    How Campus Enrollment Works
+                    How SSRS Works
                   </h2>
 
                   <p className="mt-3 text-sm leading-7 text-slate-500 dark:text-slate-400">
@@ -1007,7 +1007,7 @@ export default function InformationRetrievalPage() {
           <div className="flex items-center justify-center gap-2">
             <Sparkles size={14} className="text-blue-500" />
             <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-              Campus Enrollment
+              SSRS
             </p>
           </div>
 

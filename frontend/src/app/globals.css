@@ -104,6 +104,114 @@ select:focus-visible {
   background: #dbeafe;
 }
 
+/* Choose the registry columns using the space beside the sidebar. */
+.student-registry {
+  container: student-registry / inline-size;
+}
+
+.registry-controls {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.registry-wide-table,
+.registry-compact-table {
+  display: none;
+}
+
+.registry-small-table {
+  display: block;
+}
+
+.student-registry table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+input.search-box-input:focus,
+input.search-box-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+input.search-box-input {
+  caret-color: #1d4ed8;
+  font-size: 1rem;
+  line-height: 1.5;
+  padding-block: 0.375rem;
+}
+
+.dark input.search-box-input {
+  caret-color: #93c5fd;
+}
+
+.student-registry tbody tr:focus-within {
+  background-color: #eff6ff;
+}
+
+.dark .student-registry tbody tr:focus-within {
+  background-color: #172b46;
+}
+
+.registry-academic-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container student-registry (max-width: 28rem) {
+  .registry-academic-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container student-registry (min-width: 32rem) {
+  .registry-controls {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+@container student-registry (min-width: 42rem) {
+  .registry-small-table {
+    display: none;
+  }
+
+  .registry-compact-table {
+    display: block;
+  }
+}
+
+@container student-registry (min-width: 56rem) {
+  .registry-compact-table {
+    display: none;
+  }
+
+  .registry-wide-table {
+    display: block;
+  }
+
+  .registry-wide-table th,
+  .registry-wide-table td {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    vertical-align: middle;
+  }
+
+  .registry-wide-table td:last-child button {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+}
+
+@container student-registry (min-width: 80rem) {
+  .registry-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .registry-controls {
+    width: min(65%, 51rem);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -211,4 +319,12 @@ body {
   [class~="text-[9px]"] { font-size: 0.6875rem; }
   [class~="text-[10px]"] { font-size: 0.75rem; }
   [class~="text-[11px]"] { font-size: 0.8125rem; }
+}
+
+/* Keep the edited record easy to find when returning to the registry. */
+.student-registry tr[data-student-selected="true"] {
+  background-color: color-mix(in srgb, #3b82f6 10%, transparent);
+}
+.student-registry tr[data-student-selected="true"] > td:first-child {
+  box-shadow: inset 3px 0 0 #3b82f6;
 }

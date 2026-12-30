@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminAuthClient } from "@/lib/auth-otp-server";
+import { sendDeviceNotificationToUser } from "@/lib/firebase/admin";
+import { getRequestOrigin } from "@/lib/request-origin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -62,7 +64,53 @@ export async function POST(request: Request) {
       .select("id,title,body,published,created_at,created_by")
       .single();
     if (error) throw error;
-    return NextResponse.json({ notice: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+
+    let notificationWarning: string | null = null;
+    if (published) {
+      const { data: recipients, error: recipientsError } = await actor.adminClient
+        .from("users")
+        .select("auth_user_id")
+        .not("auth_user_id", "is", null);
+      if (recipientsError) {
+        console.error("The notice was published, but its recipients could not be loaded:", recipientsError.message);
+        notificationWarning = "The notice was published, but recipient notifications could not be created.";
+      }
+
+      const notificationRows = (recipients ?? [])
+        .filter((recipient): recipient is { auth_user_id: string } => typeof recipient.auth_user_id === "string")
+        .map((recipient) => ({
+          user_id: recipient.auth_user_id,
+          category: "notice",
+          event_type: "notice_published",
+          title: data.title.slice(0, 120),
+          message: data.body.length > 450 ? `${data.body.slice(0, 447)}…` : data.body,
+          href: "/notices",
+        }));
+
+      if (notificationRows.length) {
+        const { data: notifications, error: notificationError } = await actor.adminClient
+          .from("notifications")
+          .insert(notificationRows)
+          .select("id,user_id,title,message,href");
+        if (notificationError) {
+          console.error("The notice was published, but its notification feed rows could not be saved:", notificationError.message);
+          notificationWarning = "The notice was published, but the notification feed needs its SQL migration.";
+        } else {
+          const targetOrigin = getRequestOrigin(request);
+          await Promise.all((notifications ?? []).map((notification) =>
+            sendDeviceNotificationToUser(notification.user_id, {
+              title: notification.title,
+              body: notification.message,
+              href: notification.href,
+              notificationId: notification.id,
+            }, targetOrigin).catch((pushError: unknown) => {
+              console.error("Could not send this notice through Firebase:", pushError);
+            }),
+          ));
+        }
+      }
+    }
+    return NextResponse.json({ notice: data, notificationWarning }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Could not publish university notice:", error);
     return NextResponse.json({ error: "The notice could not be published. Try again." }, { status: 500 });

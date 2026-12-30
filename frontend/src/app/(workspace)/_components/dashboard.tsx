@@ -88,6 +88,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [lastUpdatedStudent, setLastUpdatedStudent] = useState<{ id: number; revision: number } | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
 
   const [dialog, setDialog] = useState<ActiveDialog>(null);
@@ -307,7 +308,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
             .from("notifications")
             .select(notificationSelect)
             .eq("user_id", authUserId)
-            .eq("category", "security")
+            .in("category", ["security", "notice"])
             .gte("created_at", expirationCutoff)
             .order("created_at", { ascending: false })
             .limit(200),
@@ -317,7 +318,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
         if (notificationResult.error) throw notificationResult.error;
 
         const nextUsers = (usersResult.data ?? []) as UserRow[];
-        const securityNotifications =
+        const personalNotifications =
           (notificationResult.data ?? []) as NotificationRow[];
 
         const profile = nextUsers.find(
@@ -338,7 +339,7 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
         }
 
         const combinedNotifications = [
-          ...securityNotifications,
+          ...personalNotifications,
           ...workspaceNotifications,
         ].sort(
           (a, b) =>
@@ -573,6 +574,38 @@ useEffect(() => {
     void supabase.removeChannel(channel);
   };
 }, [session, role, loadData]);
+
+useEffect(() => {
+  if (!session) return;
+  const supabase = supabaseRef.current;
+  if (!supabase) return;
+
+  const channel = supabase
+    .channel(`personal-notifications-${session.user.id}`)
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "notifications",
+      filter: `user_id=eq.${session.user.id}`,
+    }, (payload) => {
+      if (payload.eventType === "DELETE") {
+        const deletedId = (payload.old as { id?: string }).id;
+        if (deletedId) setNotifications((current) => current.filter((item) => item.id !== deletedId));
+        return;
+      }
+
+      const row = payload.new as NotificationRow;
+      if (!row?.id || (row.category !== "security" && row.category !== "notice")) return;
+      setNotifications((current) => {
+        const index = current.findIndex((item) => item.id === row.id);
+        if (index < 0) return [row, ...current];
+        return current.map((item) => item.id === row.id ? { ...item, ...row } : item);
+      });
+    })
+    .subscribe();
+
+  return () => { void supabase.removeChannel(channel); };
+}, [session]);
   // =========================================
   // 7. CREATE USER
   // =========================================
@@ -658,7 +691,8 @@ useEffect(() => {
       );
 
       setDialog(null);
-      notify("success", "Student record updated.");
+      setToast(null);
+      setLastUpdatedStudent((previous) => ({ id: data.id, revision: (previous?.revision ?? 0) + 1 }));
 
       void writeWorkspaceNotification(
         "identity_updated",
@@ -769,10 +803,7 @@ useEffect(() => {
         ),
       );
 
-      notify(
-        "success",
-        `${user.name} now has the ${newRole === "student_affairs" ? "Student Affairs" : "Student"} role.`,
-      );
+      setLastUpdatedStudent((previous) => ({ id: user.id, revision: (previous?.revision ?? 0) + 1 }));
 
       void writeWorkspaceNotification(
         "access_role_changed",
@@ -820,7 +851,7 @@ useEffect(() => {
       "security",
       "sign_out",
       "Signed out",
-      "Your Campus Enrollment session was signed out.",
+      "Your SSRS session was signed out.",
       "/login",
     );
   }
@@ -879,29 +910,31 @@ useEffect(() => {
     }
 
     setProfileBusy(true);
+    let nextAvatarPath: string | null = null;
+    const previousAvatarPath = session.user.user_metadata?.avatar_path;
+    async function discardUnusedAvatar(path: unknown) {
+      if (typeof path !== "string" || !(path.startsWith("student/") || path.startsWith("student_affairs/"))) return;
+      try {
+        await fetch("/api/private-media/avatar", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path }),
+        });
+      } catch {
+        // Cleanup can be retried without undoing a saved profile.
+      }
+    }
 
     try {
-      let nextAvatarUrl: string | null = null;
+
 
       if (avatar) {
-        const filePath = `${session.user.id}/avatar`;
-
-        const { data: uploadData, error: uploadError } =
-          await supabase.storage
-            .from("avatars")
-            .upload(filePath, avatar, {
-              cacheControl: "3600",
-              contentType: avatar.type,
-              upsert: true,
-            });
-
-        if (uploadError) throw uploadError;
-
-        const { data: publicData } = supabase.storage
-          .from("avatars")
-          .getPublicUrl(uploadData.path);
-
-        nextAvatarUrl = `${publicData.publicUrl}?v=${Date.now()}`;
+        const form = new FormData();
+        form.append("image", avatar, "profile.jpg");
+        const response = await fetch("/api/private-media/avatar", { method: "POST", body: form, cache: "no-store" });
+        const result = await response.json().catch(() => ({})) as { path?: string; error?: string };
+        if (!response.ok || !result.path) throw new Error(result.error || "Could not save this profile picture.");
+        nextAvatarPath = result.path;
       }
 
       const { data: updatedProfile, error: profileError } =
@@ -918,8 +951,9 @@ useEffect(() => {
         name: normalizedName,
       };
 
-      if (nextAvatarUrl) {
-        updatedMetadata.avatar_url = nextAvatarUrl;
+      if (nextAvatarPath) {
+        updatedMetadata.avatar_path = nextAvatarPath;
+        updatedMetadata.avatar_url = "";
       }
 
       const { data: authData, error: authError } =
@@ -928,6 +962,9 @@ useEffect(() => {
         });
 
       if (authError) throw authError;
+      if (nextAvatarPath && previousAvatarPath !== nextAvatarPath) {
+        await discardUnusedAvatar(previousAvatarPath);
+      }
 
       setUsers((current) =>
         current.map((user) =>
@@ -963,14 +1000,8 @@ useEffect(() => {
 
       return true;
     } catch (error) {
-      const message = getErrorMessage(error);
-
-      notify(
-        "error",
-        message.toLowerCase().includes("bucket not found")
-          ? 'The "avatars" storage bucket is missing. Create it in Supabase Storage, then try again.'
-          : message,
-      );
+      if (nextAvatarPath) await discardUnusedAvatar(nextAvatarPath);
+      notify("error", getErrorMessage(error));
 
       return false;
     } finally {
@@ -1042,7 +1073,7 @@ useEffect(() => {
           .update({ read_at: readAt })
           .eq("id", notificationId)
           .eq("user_id", session.user.id)
-          .eq("category", "security");
+          .in("category", ["security", "notice"]);
 
         if (error) throw error;
       }
@@ -1076,7 +1107,7 @@ useEffect(() => {
         .from("notifications")
         .update({ read_at: readAt })
         .eq("user_id", session.user.id)
-        .eq("category", "security")
+        .in("category", ["security", "notice"])
         .is("read_at", null);
 
       const { error: securityError } = await securityQuery;
@@ -1152,7 +1183,7 @@ useEffect(() => {
           .delete()
           .eq("id", notificationId)
           .eq("user_id", session.user.id)
-          .eq("category", "security");
+          .in("category", ["security", "notice"]);
 
         if (error) throw error;
       }
@@ -1180,6 +1211,8 @@ useEffect(() => {
           users: [],
           loading: true,
           busy: false,
+          lastUpdatedStudent: null,
+          viewerId: null,
           role,
           faceEnrolledAt: null,
           onMarkRead: () => {},
@@ -1246,7 +1279,7 @@ useEffect(() => {
       ? notifications
       : notifications.filter(
           (notification) =>
-            notification.category === "security",
+            notification.category !== "workspace",
         );
 
   return (
@@ -1256,6 +1289,8 @@ useEffect(() => {
         users,
         loading: loadingData,
         busy,
+        lastUpdatedStudent,
+        viewerId: session.user.id,
         role,
         faceEnrolledAt,
         onMarkRead: (id) =>
@@ -1299,9 +1334,9 @@ useEffect(() => {
         displayName={displayName}
         email={session.user.email || ""}
         avatarUrl={
-          typeof session.user.user_metadata?.avatar_url === "string"
-            ? session.user.user_metadata.avatar_url
-            : null
+          typeof session.user.user_metadata?.avatar_path === "string" && session.user.user_metadata.avatar_path
+            ? `/api/private-media/avatar?v=${encodeURIComponent(session.user.user_metadata.avatar_path)}`
+            : session.user.user_metadata?.avatar_url ? "/api/private-media/avatar?v=local" : null
         }
         profileBusy={profileBusy}
         unreadNotificationCount={visibleNotifications.filter(
@@ -1339,7 +1374,6 @@ useEffect(() => {
 
           {loadingData &&
 (activeTab === "overview" ||
-  activeTab === "users" ||
   (activeTab === "notifications" &&
     notifications.length === 0)) ? (
   <WorkspaceLoadingSkeleton activeTab={activeTab} />

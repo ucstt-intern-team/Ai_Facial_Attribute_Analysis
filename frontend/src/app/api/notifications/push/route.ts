@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminAuthClient } from "@/lib/auth-otp-server";
 import { sendDeviceNotificationToUser } from "@/lib/firebase/admin";
+import { getRequestOrigin } from "@/lib/request-origin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    const targetOrigin = getRequestOrigin(request);
     if (body.sharedWorkspaceNotification === true) {
       const admin = createAdminAuthClient();
       const { data: profile, error: profileError } = await admin
@@ -48,7 +50,7 @@ export async function POST(request: Request) {
         body: notification.message,
         href: notification.href,
         notificationId: notification.id,
-      }).catch((error: unknown) => {
+      }, targetOrigin).catch((error: unknown) => {
         console.error("Could not send a workspace device notification:", error);
         return { sent: 0, failed: 1 };
       })));
@@ -69,10 +71,10 @@ export async function POST(request: Request) {
       body: notification.message,
       href: notification.href,
       notificationId: notification.id,
-    });
+    }, targetOrigin);
     return NextResponse.json(result);
   } catch (error) {
-    console.error("Could not dispatch FaceBridge device notification:", error);
+    console.error("Could not dispatch SSRS device notification:", error);
     return NextResponse.json({ error: "Could not deliver this device notification. Check Firebase server setup." }, { status: 502 });
   }
 }

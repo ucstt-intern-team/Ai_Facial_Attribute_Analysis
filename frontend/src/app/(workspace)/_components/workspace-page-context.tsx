@@ -8,7 +8,9 @@ export type WorkspacePageContextValue = {
   users: UserRow[];
   loading: boolean;
   busy: boolean;
+  lastUpdatedStudent: { id: number; revision: number } | null;
   role: AppRole;
+  viewerId: string | null;
   faceEnrolledAt: string | null;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;

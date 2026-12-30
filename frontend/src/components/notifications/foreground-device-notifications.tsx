@@ -10,19 +10,16 @@ export default function ForegroundDeviceNotifications() {
     void listenForForegroundDeviceNotifications((payload) => {
       const data = payload.data ?? {};
       if (!("Notification" in window) || Notification.permission !== "granted") return;
-      const notification = new Notification(data.title || "FaceBridge", {
+      const href = typeof data.href === "string" && data.href.startsWith("/") && !data.href.startsWith("//")
+        ? data.href
+        : "/notifications";
+      void navigator.serviceWorker.ready.then((registration) => registration.showNotification(data.title || "SSRS", {
         body: data.body || "You have a new alert.",
-        icon: "/facebridge-logo1.jpeg",
-        data: { href: data.href || "/notifications" },
+        icon: "/ssrs-icon-192.png",
+        data: { href },
+      })).catch((error: unknown) => {
+        console.error("Could not display a Firebase notification from the service worker:", error);
       });
-      notification.onclick = () => {
-        window.focus();
-        const href = typeof data.href === "string" && data.href.startsWith("/") && !data.href.startsWith("//")
-          ? data.href
-          : "/notifications";
-        window.location.assign(href);
-        notification.close();
-      };
     }).then((stop) => {
       if (active) unsubscribe = stop;
       else stop();

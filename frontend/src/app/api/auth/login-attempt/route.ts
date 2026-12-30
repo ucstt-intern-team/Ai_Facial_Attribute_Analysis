@@ -3,6 +3,7 @@ import { subMinutes } from "date-fns";
 import { NextResponse, type NextRequest } from "next/server";
 import { EMAIL_PATTERN } from "@/lib/auth-validation";
 import { sendDeviceNotificationToUser } from "@/lib/firebase/admin";
+import { getRequestOrigin } from "@/lib/request-origin";
 
 export const runtime = "nodejs";
 
@@ -95,7 +96,7 @@ export async function POST(request: NextRequest) {
           body: notification.message,
           href: notification.href,
           notificationId: notification.id,
-        });
+        }, getRequestOrigin(request));
       } catch (pushError) {
         console.error("Could not send failed sign-in device notification:", pushError);
       }

@@ -66,6 +66,8 @@ FACE_MATCH_ARCFACE_THRESHOLD=1.13
 FACE_API_SECRET=replace-with-a-long-random-secret
 # Local fallback. Links use the current request host when opened through ngrok.
 APP_BASE_URL=http://localhost:3000
+ngrok http http://127.0.0.1:3000
+
 ```
 
 The publishable key is used by the browser with RLS. The service role key is used by server-side Next.js routes and the Python service. The Python service uses the defaults in `FACE_SETTING_DEFAULTS` in `backend/face_service/main.py`. The Information retrieval page describes the system and does not edit these values. The threshold environment variables configure maximum L2 distance. Existing installations can remove the retired tables with `backend/supabase/remove-unused-tables.sql` after deploying the updated service. This deletes saved benchmark history and the old settings row. Keep `APP_BASE_URL` as the local fallback. Invitation and recovery links use the request host, so opening the app through ngrok produces links for that ngrok host. `next.config.ts` permits `*.ngrok-free.dev` for development, so a rotating tunnel name does not require a code edit. In Supabase **Authentication → URL Configuration**, keep `http://localhost:3000/**` in Redirect URLs. For rotating development tunnels, add `https://*.ngrok-free.dev/**` once; an exact current tunnel URL can be used instead for a narrower allow-list. Keep the Site URL as the fallback and use exact URLs for a stable production site.

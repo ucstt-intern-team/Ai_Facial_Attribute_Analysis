@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { validateStudentFields } from "@/lib/student-record-validation";
 
 export const runtime = "nodejs";
 
@@ -24,21 +25,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ authU
     const body = await request.json().catch(() => null) as {
       name?: unknown; major?: unknown; academic_year?: unknown; roll_no?: unknown; gender?: unknown;
     } | null;
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const name = typeof body?.name === "string" ? body.name : "";
     const major = body?.major === null || body?.major === "" ? null : body?.major === "CS" || body?.major === "CT" ? body.major : undefined;
-    const academicYear = typeof body?.academic_year === "string" ? body.academic_year.trim() || null : body?.academic_year === null ? null : undefined;
-    const rollNo = typeof body?.roll_no === "string" ? body.roll_no.trim().toUpperCase() || null : body?.roll_no === null ? null : undefined;
+    const academicYear = typeof body?.academic_year === "string" ? body.academic_year || null : body?.academic_year === null ? null : undefined;
+    const rollNo = typeof body?.roll_no === "string" ? body.roll_no || null : body?.roll_no === null ? null : undefined;
     const gender = body?.gender === null || body?.gender === "" ? null : body?.gender === "male" || body?.gender === "female" ? body.gender : undefined;
     if (!name || name.length > 100 || major === undefined || academicYear === undefined || rollNo === undefined || gender === undefined) {
       return NextResponse.json({ error: "Enter a valid name and student record values." }, { status: 400 });
     }
-    const academicMatch = academicYear ? /^(\d{4})-(\d{4})$/.exec(academicYear) : null;
-    const rollMatch = rollNo ? /^STU\((\d{2})-(\d{2})\)-\d{3}$/.exec(rollNo) : null;
-    if ((academicYear && !academicMatch) || (rollNo && !rollMatch)
-      || (academicMatch && Number(academicMatch[2]) !== Number(academicMatch[1]) + 1)
-      || (academicMatch && rollMatch && (academicMatch[1].slice(-2) !== rollMatch[1] || academicMatch[2].slice(-2) !== rollMatch[2]))) {
-      return NextResponse.json({ error: "Use a consecutive academic year like 2022-2023 and a matching roll number like STU(22-23)-065." }, { status: 400 });
-    }
+    const fieldErrors = validateStudentFields({ name, academic_year: academicYear ?? "", roll_no: rollNo ?? "" });
+    if (Object.keys(fieldErrors).length) return NextResponse.json({ error: Object.values(fieldErrors)[0], fieldErrors }, { status: 400 });
 
     const projectUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

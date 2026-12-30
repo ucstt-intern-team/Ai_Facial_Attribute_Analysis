@@ -2,7 +2,7 @@
 "use client";
 
 import { ClipboardList, LoaderCircle, Search, X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { ToastMessage, UserRow } from "@/types";
 import { getInitials } from "@/lib/utils";
@@ -15,7 +15,7 @@ export function AppMark({ small = false }: { small?: boolean }) {
       }`}
     >
       <img
-        src="/facebridge-logo1.jpeg"
+        src="/facebridge-logo1.jpg"
         alt=""
         aria-hidden="true"
         className="size-full object-cover object-center"
@@ -37,6 +37,7 @@ export function Avatar({
   size?: "normal" | "small";
   src?: string | null;
 }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const colors = [
     "bg-blue-100 text-blue-700",
     "bg-sky-100 text-sky-700",
@@ -50,9 +51,10 @@ export function Avatar({
         colors[Math.abs(user.id) % colors.length]
       } ${size === "small" ? "size-8 text-[10px]" : "size-10 text-xs"}`}
     >
-      {src ? (
+      {src && src !== failedSrc ? (
         <img
           src={src}
+          onError={() => setFailedSrc(src)}
           alt=""
           aria-hidden="true"
           className="size-full rounded-full object-cover"
@@ -124,13 +126,15 @@ export function SearchBox({
   value,
   onChange,
   placeholder = "Search...",
+  className = "",
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  className?: string;
 }) {
   return (
-    <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-blue-300 focus-within:ring-4 focus-within:ring-blue-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-400 dark:focus-within:border-blue-500 dark:focus-within:ring-blue-950 sm:w-[250px]">
+    <label className={`flex h-12 w-full min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-slate-400 shadow-sm transition-[border-color,box-shadow] focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-400 dark:focus-within:border-blue-500 dark:focus-within:ring-blue-950 ${className}`}>
       <Search size={16} />
 
       <input
@@ -140,7 +144,7 @@ export function SearchBox({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+        className="search-box-input min-w-0 w-full appearance-none rounded-full border-0 bg-transparent text-sm text-slate-900 outline-none ring-0 focus:border-0 focus:outline-none focus:ring-0 focus-visible:!outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
       />
     </label>
   );

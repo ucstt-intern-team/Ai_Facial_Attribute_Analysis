@@ -57,7 +57,7 @@ async function saveInstallationId(fid: string, method: "POST" | "DELETE") {
     cache: "no-store",
   });
   const result = await response.json().catch(() => ({})) as { error?: string };
-  if (!response.ok) throw new Error(result.error || "FaceBridge could not save this device's notification setting.");
+  if (!response.ok) throw new Error(result.error || "SSRS could not save this device's notification setting.");
 }
 
 export async function enableDeviceNotifications() {

@@ -3,9 +3,10 @@ import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Campus Enrollment",
+  title: "SSRS · Smart Student Registration System",
   description: "University student enrollment, face services, notices, and account access.",
-  icons: { icon: "/facebridge-logo1.jpeg" },
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/facebridge-logo1.jpg" },
 };
 
 export default function RootLayout({

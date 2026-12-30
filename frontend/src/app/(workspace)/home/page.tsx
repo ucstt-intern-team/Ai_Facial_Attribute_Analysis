@@ -49,6 +49,9 @@ export default function HomePage() {
   const workspaceCount = notifications.filter(
     (notification) => notification.category === "workspace"
   ).length;
+  const noticeCount = notifications.filter(
+    (notification) => notification.category === "notice"
+  ).length;
 
   const createdLabel = new Intl.DateTimeFormat("en", {
     month: "long",
@@ -79,7 +82,7 @@ export default function HomePage() {
             <div>
               <p className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-700 dark:text-blue-200">
                 <span className="size-1.5 rounded-full bg-blue-500 dark:bg-blue-400" />
-                Campus Enrollment
+                SSRS
                 <span className="text-slate-300 dark:text-white/30">/</span>
                 Dashboard
               </p>
@@ -184,7 +187,7 @@ export default function HomePage() {
           index="02"
           label="Unread alerts"
           value={unreadCount}
-          detail="security and workspace"
+          detail="security, notices, and workspace"
           icon={<Bell size={18} />}
           onClick={onNavigateNotifications}
         />
@@ -193,7 +196,7 @@ export default function HomePage() {
           index="03"
           label="Security events"
           value={securityCount}
-          detail={`${workspaceCount} workspace alerts`}
+          detail={`${noticeCount} notices · ${workspaceCount} workspace alerts`}
           icon={<ShieldAlert size={18} />}
           onClick={onNavigateNotifications}
         />
@@ -214,7 +217,7 @@ export default function HomePage() {
               </p>
 
               <h3 className="mt-1 text-[17px] font-semibold tracking-[-0.02em] text-slate-900 dark:text-white">
-                Security and workspace alerts
+                Recent notifications
               </h3>
             </div>
 

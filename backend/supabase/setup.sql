@@ -62,7 +62,7 @@ create table if not exists public.face_profiles (
 create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  category text not null check (category in ('security', 'workspace')),
+  category text not null check (category in ('security', 'workspace', 'notice')),
   event_type text not null,
   title varchar(120) not null,
   message text not null,
@@ -96,15 +96,19 @@ create table if not exists public.workspace_notification_reads (
 -- Firebase Installation IDs are private push destinations and are accessed by
 -- the authenticated Next.js server using the service-role key only.
 create table if not exists public.notification_devices (
-  fid text primary key check (char_length(fid) between 10 and 256),
+  fid text not null check (char_length(fid) between 10 and 256),
+  origin text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   user_agent text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (fid, origin)
 );
 
 create index if not exists notification_devices_user_id_idx
   on public.notification_devices(user_id);
+create index if not exists notification_devices_origin_idx
+  on public.notification_devices(origin);
 
 do $$
 begin
@@ -117,6 +121,16 @@ begin
         and tablename = 'workspace_notifications'
     ) then
     execute 'alter publication supabase_realtime add table public.workspace_notifications';
+  end if;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'notifications'
+    ) then
+    execute 'alter publication supabase_realtime add table public.notifications';
   end if;
 end;
 $$;
@@ -421,63 +435,10 @@ grant select, insert, delete on public.recognition_history to authenticated;
 grant usage, select on sequence public.users_id_seq to authenticated;
 grant all on public.users, public.face_profiles, public.recognition_history, public.notifications, public.workspace_notifications, public.workspace_notification_reads, public.notification_devices, public.notices to service_role;
 
--- Recognition history photos are private and can only be accessed inside the
--- signed-in owner's folder. The UI uses signed URLs for previews.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('recognition-images', 'recognition-images', false, 8388608, array['image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do update
-set public = excluded.public,
-    file_size_limit = excluded.file_size_limit,
-    allowed_mime_types = excluded.allowed_mime_types;
-
-drop policy if exists "Users can read their own recognition images" on storage.objects;
-create policy "Users can read their own recognition images"
-  on storage.objects for select to authenticated
-  using (bucket_id = 'recognition-images' and (storage.foldername(name))[1] = (select auth.uid()::text));
-
-drop policy if exists "Users can upload their own recognition images" on storage.objects;
-create policy "Users can upload their own recognition images"
-  on storage.objects for insert to authenticated
-  with check (bucket_id = 'recognition-images' and (storage.foldername(name))[1] = (select auth.uid()::text));
-
-drop policy if exists "Users can delete their own recognition images" on storage.objects;
-create policy "Users can delete their own recognition images"
-  on storage.objects for delete to authenticated
-  using (bucket_id = 'recognition-images' and (storage.foldername(name))[1] = (select auth.uid()::text));
-
 revoke all on function public.is_admin() from public, anon;
 grant execute on function public.is_admin() to authenticated;
 revoke all on function public.set_user_role(uuid, text) from public, anon;
 grant execute on function public.set_user_role(uuid, text) to authenticated;
-
--- Profile pictures are public objects; writes stay restricted to the owner's folder.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('avatars', 'avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do update
-set public = excluded.public,
-    file_size_limit = excluded.file_size_limit,
-    allowed_mime_types = excluded.allowed_mime_types;
-
-drop policy if exists "Users can read their own avatar files" on storage.objects;
-create policy "Users can read their own avatar files"
-  on storage.objects for select to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid()::text));
-
-drop policy if exists "Users can upload their own avatar files" on storage.objects;
-create policy "Users can upload their own avatar files"
-  on storage.objects for insert to authenticated
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid()::text));
-
-drop policy if exists "Users can update their own avatar files" on storage.objects;
-create policy "Users can update their own avatar files"
-  on storage.objects for update to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid()::text))
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid()::text));
-
-drop policy if exists "Users can delete their own avatar files" on storage.objects;
-create policy "Users can delete their own avatar files"
-  on storage.objects for delete to authenticated
-  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid()::text));
 
 -- After the first account has registered and confirmed its email, promote it
 -- once in the SQL Editor (replace the address with your own):

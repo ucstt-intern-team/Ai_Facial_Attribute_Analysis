@@ -1,6 +1,7 @@
 
 import {
   AlertCircle,
+  Bell,
   Building2,
   LogIn,
   LogOut,
@@ -135,6 +136,14 @@ export function getNotificationIcon(notification: NotificationRow) {
       Icon: ShieldAlert,
       iconClass: "text-amber-700 dark:text-amber-300",
       bgClass: "bg-amber-50 dark:bg-amber-950",
+    };
+  }
+
+  if (notification.category === "notice") {
+    return {
+      Icon: Bell,
+      iconClass: "text-emerald-700 dark:text-emerald-300",
+      bgClass: "bg-emerald-50 dark:bg-emerald-950",
     };
   }
 

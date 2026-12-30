@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { EMAIL_PATTERN } from "@/lib/auth-validation";
+import { validateStudentFields } from "@/lib/student-record-validation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
       roll_no?: unknown;
       gender?: unknown;
     } | null;
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const name = typeof body?.name === "string" ? body.name : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const major = body?.major === "CS" || body?.major === "CT" ? body.major : "";
     const academicYear = typeof body?.academic_year === "string" ? body.academic_year.trim() : "";
@@ -69,6 +70,8 @@ export async function POST(request: Request) {
     if (!name || name.length > 100 || email.length > 150 || !EMAIL_PATTERN.test(email)) {
       return NextResponse.json({ error: "Enter a name and a valid email address." }, { status: 400 });
     }
+    const fieldErrors = validateStudentFields({ name, academic_year: academicYear, roll_no: rollNo }, true);
+    if (Object.keys(fieldErrors).length) return NextResponse.json({ error: Object.values(fieldErrors)[0], fieldErrors }, { status: 400 });
     if (!major || !academicYearMatch || !rollMatch || !yearsAgree || !gender) {
       return NextResponse.json({ error: "Choose CS or CT, enter a consecutive academic year like 2022-2023, use a matching roll number like STU(22-23)-065, and choose a gender." }, { status: 400 });
     }
@@ -112,7 +115,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Could not verify the existing account before resending its invitation." }, { status: 500 });
       }
       if (existingAuth.user.email_confirmed_at) {
-        return NextResponse.json({ error: "This email already has a confirmed Campus Enrollment account. Ask the student to reset their password from the sign-in page." }, { status: 409 });
+        return NextResponse.json({ error: "This email already has a confirmed SSRS account. Ask the student to reset their password from the sign-in page." }, { status: 409 });
       }
       await admin.auth.admin.updateUserById(existingAuth.user.id, {
         user_metadata: { ...existingAuth.user.user_metadata, name, major, academic_year: academicYear, roll_no: rollNo, gender },
@@ -128,7 +131,7 @@ export async function POST(request: Request) {
       const duplicate = /already registered|already been registered|user already exists/i.test(inviteError?.message || "");
       return NextResponse.json({
         error: duplicate
-          ? "This email already has a Campus Enrollment sign-in account. Ask the student to use the password reset option instead."
+          ? "This email already has a SSRS sign-in account. Ask the student to use the password reset option instead."
           : "Supabase could not send the invitation. Check Authentication → Emails → SMTP Settings and verify the Brevo SMTP configuration.",
       }, { status: duplicate ? 409 : 502 });
     }
@@ -143,7 +146,7 @@ export async function POST(request: Request) {
       .single();
     if (profileError) {
       return NextResponse.json({
-        error: "The invitation email was sent, but Campus Enrollment could not link the student record. Check the public.users table setup.",
+        error: "The invitation email was sent, but SSRS could not link the student record. Check the public.users table setup.",
       }, { status: 500 });
     }
 

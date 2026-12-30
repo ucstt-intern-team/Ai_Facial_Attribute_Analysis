@@ -39,12 +39,14 @@ function getFirebaseAdminMessaging() {
   return getMessaging(app);
 }
 
-export async function sendDeviceNotificationToUser(userId: string, notification: DeviceNotification) {
+export async function sendDeviceNotificationToUser(userId: string, notification: DeviceNotification, targetOrigin: string) {
   const admin = createAdminAuthClient();
-  const { data: devices, error } = await admin
+  let deviceQuery = admin
     .from("notification_devices")
-    .select("fid")
+    .select("fid,origin")
     .eq("user_id", userId);
+  deviceQuery = deviceQuery.eq("origin", targetOrigin);
+  const { data: devices, error } = await deviceQuery;
   if (error) throw error;
   if (!devices?.length) return { sent: 0, failed: 0 };
 
@@ -57,9 +59,9 @@ export async function sendDeviceNotificationToUser(userId: string, notification:
   };
   let sent = 0;
   let failed = 0;
-  const staleFids: string[] = [];
+  const staleDevices: { fid: string; origin: string }[] = [];
 
-  await Promise.all(devices.map(async ({ fid }) => {
+  await Promise.all(devices.map(async ({ fid, origin }) => {
     try {
       await messaging.send({ fid, data });
       sent += 1;
@@ -69,16 +71,18 @@ export async function sendDeviceNotificationToUser(userId: string, notification:
         ? String((cause as { code?: unknown }).code)
         : "unknown";
       if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
-        staleFids.push(fid);
+        staleDevices.push({ fid, origin });
       } else {
-        console.error("Firebase could not deliver a FaceBridge device notification:", { code });
+        console.error("Firebase could not deliver a SSRS device notification:", { code });
       }
     }
   }));
 
-  if (staleFids.length) {
-    const { error: cleanupError } = await admin.from("notification_devices").delete().in("fid", staleFids);
-    if (cleanupError) console.error("Could not remove expired Firebase device registrations:", cleanupError.message);
+  if (staleDevices.length) {
+    await Promise.all(staleDevices.map(async ({ fid, origin }) => {
+      const { error: cleanupError } = await admin.from("notification_devices").delete().eq("fid", fid).eq("origin", origin);
+      if (cleanupError) console.error("Could not remove an expired Firebase device registration:", cleanupError.message);
+    }));
   }
   return { sent, failed };
 }

@@ -1,21 +1,51 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { useState } from "react";
 import { ModalActions, ModalFrame } from "@/components/ui";
+import { validateStudentFields, type StudentFieldErrors } from "@/lib/student-record-validation";
 import type { UserInput, UserRow } from "@/types";
 
 type Props = { mode: "create" | "update"; user?: UserRow; busy: boolean; onClose: () => void; onSave: (input: UserInput) => void };
 
 export default function UserFormDialog({ mode, user, busy, onClose, onSave }: Props) {
+  const [values, setValues] = useState({
+    name: user?.name ?? "",
+    academic_year: user?.academic_year ?? "",
+    roll_no: user?.roll_no ?? "",
+  });
+  const [touched, setTouched] = useState<Partial<Record<keyof typeof values, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const errors = validateStudentFields(values, mode === "create");
+  function fieldProps(field: keyof typeof values) {
+    return {
+      name: field,
+      value: values[field],
+      error: submitted || touched[field] ? errors[field] : undefined,
+      onChange: (value: string) => setValues((current) => ({ ...current, [field]: value })),
+      onBlur: () => setTouched((current) => ({ ...current, [field]: true })),
+    };
+  }
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    setSubmitted(true);
+    const element = event.currentTarget;
+    const firstError = (["name", "academic_year", "roll_no"] as const).find((field) => errors[field]);
+    if (firstError) {
+      (element.elements.namedItem(firstError) as HTMLInputElement | null)?.focus();
+      return;
+    }
+    for (const field of ["email", "major", "gender"]) {
+      const input = element.elements.namedItem(field) as HTMLInputElement | HTMLSelectElement | null;
+      if (input && !input.reportValidity()) return;
+    }
+    const form = new FormData(element);
     onSave({
-      name: String(form.get("name") || "").trim(),
+      name: values.name,
       email: String(form.get("email") || "").trim().toLowerCase(),
       major: String(form.get("major") || "") as UserInput["major"],
-      academic_year: String(form.get("academic_year") || "").trim(),
-      roll_no: String(form.get("roll_no") || "").trim().toUpperCase(),
+      academic_year: values.academic_year,
+      roll_no: values.roll_no,
       gender: String(form.get("gender") || "") as UserInput["gender"],
     });
   }
@@ -25,13 +55,13 @@ export default function UserFormDialog({ mode, user, busy, onClose, onSave }: Pr
 
   return (
     <ModalFrame title={title} onClose={close} width="max-w-[480px]">
-      <form key={`user-${mode}-${user?.id ?? "new"}`} onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
-        <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">Full name <span className="text-rose-500">*</span></span><input name="name" required maxLength={100} defaultValue={user?.name || ""} autoComplete="name" placeholder="e.g. Taylor Morgan" className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:ring-blue-950" /></label>
+      <form key={`user-${mode}-${user?.id ?? "new"}`} noValidate onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
+        <ValidatedStudentInput {...fieldProps("name")} label="Username" placeholder="e.g. TaylorMorgan" required />
         <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">Email address <span className="text-rose-500">*</span></span><input name="email" required type="email" maxLength={150} defaultValue={user?.email || ""} autoComplete="email" placeholder="taylor@company.com" readOnly={mode === "update"} className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50 read-only:bg-slate-50 read-only:text-slate-500 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-500 dark:focus:ring-blue-950 dark:read-only:bg-slate-800 dark:read-only:text-slate-400" />{mode === "update" && <span className="mt-1.5 block text-[11px] text-slate-500 dark:text-slate-400">Email changes are managed through the signed-in account.</span>}</label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">Major <span className="text-rose-500">{mode === "create" ? "*" : ""}</span></span><select name="major" required={mode === "create"} defaultValue={user?.major ?? ""} className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100"><option value="">Choose major</option><option value="CS">CS · Computer Science</option><option value="CT">CT · Computer Technology</option></select></label>
-          <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">Academic year <span className="text-rose-500">{mode === "create" ? "*" : ""}</span></span><input name="academic_year" required={mode === "create"} defaultValue={user?.academic_year ?? ""} inputMode="numeric" pattern="[0-9]{4}-[0-9]{4}" placeholder="2022-2023" title="Use the format 2022-2023" className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100" /></label>
-          <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">Roll number <span className="text-rose-500">{mode === "create" ? "*" : ""}</span></span><input name="roll_no" required={mode === "create"} defaultValue={user?.roll_no ?? ""} pattern="STU\([0-9]{2}-[0-9]{2}\)-[0-9]{3}" placeholder="STU(22-23)-065" title="Use the format STU(22-23)-065" className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-sm text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100" /></label>
+          <ValidatedStudentInput {...fieldProps("academic_year")} label="Academic year" placeholder="2022-2023" required={mode === "create"} />
+          <ValidatedStudentInput {...fieldProps("roll_no")} label="Roll number" placeholder="STU(22-23)-065" required={mode === "create"} />
           <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">Gender <span className="text-rose-500">{mode === "create" ? "*" : ""}</span></span><select name="gender" required={mode === "create"} defaultValue={user?.gender ?? ""} className="block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-50 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100"><option value="">Choose gender</option><option value="male">Male</option><option value="female">Female</option></select></label>
         </div>
         {mode === "create" ? (
@@ -42,5 +72,42 @@ export default function UserFormDialog({ mode, user, busy, onClose, onSave }: Pr
         <ModalActions busy={busy} onClose={close} submitLabel={mode === "create" ? "Send student invitation" : "Save student record"} />
       </form>
     </ModalFrame>
+  );
+}
+
+function ValidatedStudentInput({ name, label, value, error, onChange, onBlur, placeholder, required }: {
+  name: keyof StudentFieldErrors;
+  label: string;
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+  placeholder: string;
+  required: boolean;
+}) {
+  const errorId = `student-field-${name}-error`;
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
+        {label} {required && <span className="text-rose-500">*</span>}
+      </span>
+      <input
+        name={name}
+        value={value}
+        required={required}
+        maxLength={name === "name" ? 100 : name === "academic_year" ? 9 : 14}
+        pattern={name === "name" ? "\\S+" : undefined}
+        autoComplete={name === "name" ? "off" : undefined}
+        autoCapitalize={name === "roll_no" ? "characters" : "none"}
+        spellCheck={false}
+        placeholder={placeholder}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        onBlur={onBlur}
+        onChange={(event) => onChange(name === "roll_no" ? event.target.value.toUpperCase() : event.target.value)}
+        className={`block min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-4 dark:bg-slate-950 dark:text-slate-100 ${error ? "border-rose-500 focus:ring-rose-100 dark:focus:ring-rose-950" : "border-slate-200 focus:border-blue-300 focus:ring-blue-50 dark:border-slate-600 dark:focus:ring-blue-950"}`}
+      />
+      {error && <span id={errorId} role="alert" className="mt-1.5 block text-xs leading-5 text-rose-700 dark:text-rose-300">{error}</span>}
+    </label>
   );
 }

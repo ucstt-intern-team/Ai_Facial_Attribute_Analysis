@@ -94,20 +94,20 @@ const content = {
   heroTitle: "Student services in one place.",
   heroHighlight: "Enrollment, faces, and notices.",
   heroDescription:
-    "Campus Enrollment brings student records, face enrollment, student face search, recognition, and university notices together in one workspace.",
+    "SSRS brings student records, face enrollment, student face search, recognition, and university notices together in one workspace.",
   whyLabel: "WHAT IT HELPS WITH",
   whyTitle: "One workspace for student enrollment",
   whyDescription:
     "Student Affairs manages invitations and student records. Students can manage their own face enrollment, run private face checks, and read university notices.",
   whySecond:
     "Student face search is restricted to Student Affairs. A student’s private face check compares an image only with that signed-in student’s enrolled profile.",
-  featureTitle: "Tools in Campus Enrollment",
+  featureTitle: "Tools in SSRS",
   featureDescription: "Choose the university service that fits your task.",
   privacyLabel: "RESPONSIBLE USE",
   privacyTitle: "Use face data thoughtfully",
   privacyDescription:
     "Face photos and profiles are sensitive. Upload only images you have permission to use. Similarity scores are estimates, not proof of identity, and results should be reviewed by a person.",
-  footer: "Campus Enrollment · University student services",
+  footer: "SSRS · University student services",
 };
 
 export default function AboutPage() {
@@ -178,7 +178,7 @@ export default function AboutPage() {
                 <Eye size={20} />
               </div>
               <div>
-                <p className="text-sm font-semibold">Campus Enrollment</p>
+                <p className="text-sm font-semibold">SSRS</p>
                 <p className="text-xs text-white/70">Student and face services</p>
               </div>
             </div>

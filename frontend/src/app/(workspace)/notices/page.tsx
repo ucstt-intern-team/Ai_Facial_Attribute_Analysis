@@ -48,12 +48,12 @@ export default function NoticeBoardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, body, published: true }),
       });
-      const result = await response.json().catch(() => ({})) as { notice?: NoticeRow; error?: string };
+      const result = await response.json().catch(() => ({})) as { notice?: NoticeRow; error?: string; notificationWarning?: string | null };
       if (!response.ok || !result.notice) throw new Error(result.error || "Could not publish this notice.");
       setNotices((current) => [result.notice!, ...current]);
       setTitle("");
       setBody("");
-      setSuccess("Notice published for students.");
+      setSuccess(result.notificationWarning || "Notice published for students.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not publish this notice.");
     } finally {

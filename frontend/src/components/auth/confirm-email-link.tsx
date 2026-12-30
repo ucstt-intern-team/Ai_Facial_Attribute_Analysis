@@ -134,7 +134,7 @@ export default function ConfirmEmailLink({
         </h1>
         <p className="mt-2 text-sm leading-6 text-slate-400">
           {isInvite
-            ? "Continue to verify this invitation and create your Campus Enrollment password."
+            ? "Continue to verify this invitation and create your SSRS password."
             : "Continue to verify this request and choose a new password."}
         </p>
 

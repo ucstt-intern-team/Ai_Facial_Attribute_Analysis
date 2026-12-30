@@ -196,16 +196,11 @@ export default function FaceRecognization() {
           .limit(50);
         if (queryError) throw queryError;
         const rows = (data ?? []) as HistoryRow[];
-        const rowsWithImages = await Promise.all(rows.map(async (row) => {
-          if (!row.image_path) return { ...row, image_url: null };
-          const { data: signed, error: signedError } = await supabase.storage
-            .from("recognition-images")
-            .createSignedUrl(row.image_path, 60 * 60);
-          if (signedError) {
-            console.error("Could not create history image URL:", signedError.message);
-            return { ...row, image_url: null };
-          }
-          return { ...row, image_url: signed.signedUrl };
+        const rowsWithImages = rows.map((row) => ({
+          ...row,
+          image_url: row.image_path && /^(student|student_affairs)\/[0-9a-f-]{36}\/recognition\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(row.image_path)
+            ? `/api/private-media/recognition/${encodeURIComponent(row.id)}`
+            : null,
         }));
         if (active) {
           setHistory(rowsWithImages);
@@ -375,53 +370,18 @@ export default function FaceRecognization() {
   }
 
   async function saveHistory(analysis: EmotionResult, sourceImage: Blob, filename: string) {
-    let uploadedPath: string | null = null;
     try {
-      const supabase = createClient();
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      if (!user) throw new Error("Your session expired. Sign in again to save this result.");
-
-      const extensionFromName = filename.split(".").pop()?.toLowerCase();
-      const extension = extensionFromName && ["jpg", "jpeg", "png", "webp"].includes(extensionFromName)
-        ? extensionFromName
-        : sourceImage.type === "image/png" ? "png" : sourceImage.type === "image/webp" ? "webp" : "jpg";
-      uploadedPath = `${user.id}/${crypto.randomUUID()}.${extension}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("recognition-images")
-        .upload(uploadedPath, sourceImage, {
-          contentType: sourceImage.type || "image/jpeg",
-          upsert: false,
-        });
-      if (uploadError) throw uploadError;
-
-      const resultText = buildResultText(analysis);
-      const { data, error: insertError } = await supabase
-        .from("recognition_history")
-        .insert({
-          user_id: user.id,
-          result_text: resultText,
-          face_count: analysis.faces.length,
-          result_data: analysis,
-          image_path: uploadedPath,
-        })
-        .select("id,user_id,result_text,face_count,result_data,created_at,image_path")
-        .single();
-      if (insertError) throw insertError;
-
-      const { data: signed, error: signedError } = await supabase.storage
-        .from("recognition-images")
-        .createSignedUrl(uploadedPath, 60 * 60);
-      if (signedError) console.error("Could not create image preview URL:", signedError.message);
-
-      setHistory((current) => [{ ...(data as HistoryRow), image_url: signed?.signedUrl ?? null }, ...current]);
+      const form = new FormData();
+      form.append("image", sourceImage, filename);
+      form.append("resultText", buildResultText(analysis));
+      form.append("resultData", JSON.stringify(analysis));
+      const response = await fetch("/api/private-media/recognition", { method: "POST", body: form, cache: "no-store" });
+      const result = await response.json().catch(() => ({})) as { history?: HistoryRow; error?: string };
+      if (!response.ok || !result.history) throw new Error(result.error || "Could not save this recognition result.");
+      const saved = result.history;
+      setHistory((current) => [{ ...saved, image_url: `/api/private-media/recognition/${encodeURIComponent(saved.id)}` }, ...current]);
       setHistoryError("");
     } catch (cause) {
-      if (uploadedPath) {
-        const supabase = createClient();
-        await supabase.storage.from("recognition-images").remove([uploadedPath]);
-      }
       setHistoryError(cause instanceof Error
         ? `Analysis finished, but saving history/image failed: ${cause.message}`
         : "Analysis finished, but the result and image could not be saved.");
@@ -432,15 +392,9 @@ export default function FaceRecognization() {
     setDeletingHistoryId(item.id);
     setHistoryError("");
     try {
-      const supabase = createClient();
-      const { error: deleteError } = await supabase.from("recognition_history").delete().eq("id", item.id);
-      if (deleteError) throw deleteError;
-      if (item.image_path) {
-        const { error: storageError } = await supabase.storage
-          .from("recognition-images")
-          .remove([item.image_path]);
-        if (storageError) console.error("History row deleted, but its image could not be deleted:", storageError.message);
-      }
+      const response = await fetch(`/api/private-media/recognition/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+      const result = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Could not delete this history item.");
       setHistory((current) => current.filter((row) => row.id !== item.id));
       setSelectedHistoryIds((current) => current.filter((id) => id !== item.id));
       setHistoryFacePreviews((current) => {
@@ -468,27 +422,12 @@ export default function FaceRecognization() {
     setDeletingHistoryId("bulk");
     setHistoryError("");
     try {
-      const supabase = createClient();
-      const ids = selectedItems.map((item) => item.id);
-      const { error: deleteError } = await supabase
-        .from("recognition_history")
-        .delete()
-        .in("id", ids);
-      if (deleteError) throw deleteError;
-
-      const imagePaths = selectedItems
-        .map((item) => item.image_path)
-        .filter((path): path is string => Boolean(path));
-      if (imagePaths.length) {
-        const { error: storageError } = await supabase.storage
-          .from("recognition-images")
-          .remove(imagePaths);
-        if (storageError) {
-          console.error("History rows deleted, but some images could not be deleted:", storageError.message);
-        }
-      }
-
-      const deletedIds = new Set(ids);
+      const results = await Promise.all(selectedItems.map(async (item) => {
+        const response = await fetch(`/api/private-media/recognition/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+        return { id: item.id, ok: response.ok };
+      }));
+      const deletedIds = new Set(results.filter((item) => item.ok).map((item) => item.id));
+      const failedIds = results.filter((item) => !item.ok).map((item) => item.id);
       setHistory((current) => current.filter((item) => !deletedIds.has(item.id)));
       setHistoryFacePreviews((current) => {
         const next = { ...current };
@@ -496,7 +435,8 @@ export default function FaceRecognization() {
         return next;
       });
       setExpandedHistoryId((current) => current && deletedIds.has(current) ? null : current);
-      setSelectedHistoryIds([]);
+      setSelectedHistoryIds(failedIds);
+      if (failedIds.length) setHistoryError(`Could not delete ${failedIds.length} history item${failedIds.length === 1 ? "" : "s"}.`);
       setBulkDeleteConfirmOpen(false);
     } catch (cause) {
       setHistoryError(cause instanceof Error ? cause.message : "Could not delete the selected history items.");
@@ -552,7 +492,7 @@ export default function FaceRecognization() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-900 dark:bg-emerald-950/50">
           <span className="size-2 rounded-full bg-emerald-500" />
-          <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">Campus Enrollment · Face recognition</span>
+          <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">SSRS · Face recognition</span>
         </div>
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-900" role="tablist" aria-label="Recognition views">
           <button type="button" role="tab" aria-selected={tab === "analysis"} onClick={() => setTab("analysis")} className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${tab === "analysis" ? "bg-blue-700 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}><ScanFace size={14} /> Analyze</button>
@@ -762,14 +702,10 @@ export default function FaceRecognization() {
                           {item.image_url ? (
                             <div className="mb-4">
                               <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-300">Original analyzed image</p>
-                              <img
-                                src={item.image_url}
-                                alt="Original image saved with this analysis"
-                                className="max-h-[420px] w-full rounded-2xl border border-slate-200 bg-white object-contain p-1 dark:border-slate-700 dark:bg-slate-950"
-                              />
+                              <HistoryImage key={item.image_url} src={item.image_url} />
                             </div>
                           ) : item.image_path ? (
-                            <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Image is saved, but its preview could not be loaded. Reopen History to try again.</p>
+                            <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">This older image is in the previous Supabase bucket. Move it to the private project folder before removing that bucket.</p>
                           ) : (
                             <p className="mb-4 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">No original image was saved for this older analysis.</p>
                           )}
@@ -970,4 +906,11 @@ function buildResultText(result: EmotionResult) {
 function formatHistoryDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Unknown date" : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+
+function HistoryImage({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <p className="rounded-xl border border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">The local image is unavailable. The analysis details are still available below.</p>;
+  return <img src={src} onError={() => setFailed(true)} alt="Original image saved with this analysis" className="max-h-[420px] w-full rounded-2xl border border-slate-200 bg-white object-contain p-1 dark:border-slate-700 dark:bg-slate-950" />;
 }

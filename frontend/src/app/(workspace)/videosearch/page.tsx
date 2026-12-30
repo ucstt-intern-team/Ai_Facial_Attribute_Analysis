@@ -209,7 +209,7 @@ const formatTimestamp = (seconds: number) => {
             </span>
 
             <span className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-600">
-              Campus Enrollment · Video analysis
+              SSRS · Video analysis
             </span>
           </div>
 
@@ -791,7 +791,7 @@ const formatTimestamp = (seconds: number) => {
       {/* Footer Note */}
       {!result && !loading && (
         <p className="text-center text-[11px] leading-5 text-slate-400">
-          Campus Enrollment uses facial embeddings to compare a reference
+          SSRS uses facial embeddings to compare a reference
           image against faces detected in sampled video frames.
         </p>
       )}

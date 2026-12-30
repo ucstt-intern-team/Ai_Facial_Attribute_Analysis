@@ -137,7 +137,7 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
       const completeResponse = await fetch("/api/auth/otp/complete", { method: "POST", cache: "no-store" });
       const completeResult = await completeResponse.json().catch(() => ({})) as { error?: string };
       if (!completeResponse.ok) {
-        throw new Error(completeResult.error || "Face matched, but Campus Enrollment could not finish your secure session.");
+        throw new Error(completeResult.error || "Face matched, but SSRS could not finish your secure session.");
       }
       if (sessionData.session) startLoginExpiry();
       if (sessionData.user) {
@@ -147,7 +147,7 @@ export default function FaceSignIn({ onAuthenticated, onUsePassword }: Props) {
             category: "security",
             event_type: "face_sign_in",
             title: "Face sign-in completed",
-            message: "Your Campus Enrollment account was signed in with face verification.",
+            message: "Your SSRS account was signed in with face verification.",
             href: "/setting",
           }).select("id").single();
           if (notificationError) console.error("Could not save face sign-in alert:", notificationError.message);

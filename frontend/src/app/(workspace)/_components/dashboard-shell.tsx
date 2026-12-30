@@ -128,7 +128,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
         <SidebarHeader className="border-b border-sidebar-border py-3">
           <div className="flex items-center gap-3 px-1">
             <AppMark small />
-            <div className="min-w-0 group-data-[collapsible=icon]:hidden"><div className="text-sm font-bold tracking-wide text-white">Campus Enrollment</div><div className="mt-0.5 text-[11px] text-slate-400">University student services</div></div>
+            <div className="min-w-0 group-data-[collapsible=icon]:hidden"><div className="text-sm font-bold tracking-wide text-white">SSRS</div><div className="mt-0.5 text-[11px] text-slate-400">Smart Student Registration System</div></div>
           </div>
         </SidebarHeader>
 
@@ -199,13 +199,8 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
       className={`-ml-2 size-9 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 ${booting ? "pointer-events-none opacity-70" : ""}`}
     />
 
-    <div>
-      <p className="text-[11px] font-medium text-[var(--secondary-text)]">
-        Campus Enrollment <span className="px-1">/</span>
-       <span className="text-[var(--primary-text)]">{title}</span>
-      </p>
-
-      <h1 className="mt-0.5 flex items-center gap-2 text-sm font-bold text-[var(--primary-text)]">
+    <div className="min-w-0">
+      <h1 className="flex items-center gap-2 text-sm font-bold text-[var(--primary-text)]">
         <span className="flex size-6 items-center justify-center rounded-md bg-blue-50 text-blue-700">
           <PageIcon size={14} />
         </span>
@@ -256,7 +251,7 @@ function DashboardLayout({ activeTab, booting = false, roleKnown = !booting, rol
       </ModalFrame>}
       {signOutConfirmOpen && <ModalFrame title="Sign out?" onClose={() => setSignOutConfirmOpen(false)} width="max-w-[420px]">
         <div className="p-5 sm:p-6">
-          <p className="text-sm leading-6 text-slate-600">Are you sure you want to sign out of your Campus Enrollment account?</p>
+          <p className="text-sm leading-6 text-slate-600">Are you sure you want to sign out of your SSRS account?</p>
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" onClick={() => setSignOutConfirmOpen(false)} className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">Stay signed in</button>
             <button type="button" onClick={() => { setSignOutConfirmOpen(false); void onSignOut(); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white transition hover:bg-rose-700"><LogOut size={15} /> Sign out</button>

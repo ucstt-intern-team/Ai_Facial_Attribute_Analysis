@@ -177,6 +177,14 @@ function getNotificationIcon(notification: NotificationRow) {
     };
   }
 
+  if (notification.category === "notice") {
+    return {
+      Icon: Bell,
+      iconClass: "text-emerald-700 dark:text-emerald-300",
+      bgClass: "bg-emerald-50 dark:bg-emerald-950",
+    };
+  }
+
   // Other Workspace Notifications - Blue
   return {
     Icon: Building2,
@@ -216,20 +224,19 @@ export default function NotificationsPage() {
   // Check the actual role loaded from Supabase.
   const isAdmin = role === "student_affairs";
 
-  // Admins can see both categories.
-  // Normal users can only see their own security notifications.
+  // Everyone sees personal security and notice alerts. Student Affairs also
+  // receives the shared workspace feed.
   const scopedNotifications = useMemo(() => {
     if (isAdmin) {
       return notifications;
     }
 
     return notifications.filter(
-      (notification) => notification.category === "security"
+      (notification) => notification.category !== "workspace"
     );
   }, [isAdmin, notifications]);
 
-  // Normal users are restricted to security notifications.
-  const activeFilter: Filter = isAdmin ? filter : "security";
+  const activeFilter: Filter = filter;
 
   // Get notifications for the currently selected tab.
   const visibleNotifications = useMemo(() => {
@@ -269,8 +276,8 @@ export default function NotificationsPage() {
   ).length;
 
   const filters: Filter[] = isAdmin
-    ? ["all", "security", "workspace"]
-    : ["security"];
+    ? ["all", "security", "notice", "workspace"]
+    : ["all", "security", "notice"];
 
   // --------------------------------------------------
   // Preview notification
@@ -471,13 +478,13 @@ export default function NotificationsPage() {
           </p>
 
           <h2 className="mt-1.5 text-2xl font-semibold tracking-[-0.04em] text-slate-900 dark:text-white">
-            {isAdmin ? "Notification center" : "System alerts"}
+            {isAdmin ? "Notification center" : "Notifications"}
           </h2>
 
           <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
             {isAdmin
-              ? "Security events and university changes linked to your Student Affairs account."
-              : "Security alerts related to your account."}
+              ? "Account security, university notices, and Student Affairs updates."
+              : "Account security alerts and university notices."}
           </p>
         </div>
 
@@ -589,10 +596,12 @@ export default function NotificationsPage() {
               }`}
             >
               {value === "all"
-                ? "All alerts"
+                ? "All"
                 : value === "security"
-                  ? "System alerts"
-                  : "Workspace alerts"}
+                  ? "Security"
+                  : value === "notice"
+                    ? "Notice board"
+                    : "Workspace"}
             </button>
           );
         })}
@@ -668,8 +677,10 @@ export default function NotificationsPage() {
 
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       {notification.category === "security"
-                        ? "system"
-                        : "workspace"}
+                        ? "security"
+                        : notification.category === "notice"
+                          ? "notice board"
+                          : "workspace"}
                     </span>
 
                   </div>
@@ -756,8 +767,8 @@ export default function NotificationsPage() {
             title="You're all caught up"
             detail={
               isAdmin
-                ? "Security and workspace alerts will appear here when activity is recorded."
-                : "System security alerts for your account will appear here."
+                ? "Security alerts, notices, and Student Affairs updates will appear here."
+                : "Security alerts and university notices will appear here."
             }
             action={
               <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-300">
@@ -880,8 +891,10 @@ function NotificationPreview({
 
             <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.15em] text-slate-500 dark:text-slate-300">
               {notification.category === "security"
-                ? "System alert"
-                : "Workspace alert"}
+                ? "Security alert"
+                : notification.category === "notice"
+                  ? "Notice board"
+                  : "Workspace alert"}
             </p>
 
             <h3 className="mt-1 text-base font-semibold text-slate-900 dark:text-white">

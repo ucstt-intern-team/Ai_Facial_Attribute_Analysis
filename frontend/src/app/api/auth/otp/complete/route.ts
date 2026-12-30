@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     response.cookies.set(OTP_PENDING_COOKIE, "", { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 0 });
     return response;
   } catch (cause) {
-    console.error("Could not complete FaceBridge OTP session:", cause);
+    console.error("Could not complete SSRS OTP session:", cause);
     return NextResponse.json({ error: "Could not finish email verification. Please sign in and try again." }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }

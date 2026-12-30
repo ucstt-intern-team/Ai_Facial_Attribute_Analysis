@@ -94,7 +94,7 @@ export default function ResetPasswordScreen() {
             category: "security",
             event_type: isInvitation ? "password_setup_completed" : "password_reset_completed",
             title: isInvitation ? "Password set up" : "Password reset completed",
-            message: isInvitation ? "Your Campus Enrollment password was set up." : "Your Campus Enrollment password was successfully changed.",
+            message: isInvitation ? "Your SSRS password was set up." : "Your SSRS password was successfully changed.",
             href: "/setting",
           }).select("id").single();
           if (notificationError) console.error("Could not save password reset alert:", notificationError.message);
