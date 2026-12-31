@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="380" viewBox="0 0 1000 380">
+  <rect width="1000" height="380" rx="24" fill="#0b1422"/>
+  <rect x="30" y="30" width="940" height="320" rx="20" fill="#172536" stroke="#33465b"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="64" y="76" font-size="16" fill="#67e8f9" letter-spacing="2">UI ILLUSTRATION</text>
+    <text x="64" y="125" font-size="34" font-weight="700" fill="#f1f5f9">Notifications</text>
+    <text x="64" y="160" font-size="18" fill="#a9bacd">Sound controls shown in the notifications page header</text>
+    <rect x="64" y="194" width="150" height="48" rx="12" fill="#24364b" stroke="#456789"/>
+    <path d="M83 213h7l8-6v23l-8-6h-7z M103 210q8 7 0 14" fill="none" stroke="#b9dbff" stroke-width="2" stroke-linejoin="round"/>
+    <text x="118" y="224" font-size="17" font-weight="600" fill="#dbeafe">Sound on</text>
+    <rect x="228" y="194" width="140" height="48" rx="12" fill="#24364b" stroke="#456789"/>
+    <text x="251" y="224" font-size="17" font-weight="600" fill="#dbeafe">Test sound</text>
+    <text x="64" y="275" font-size="16" fill="#a9bacd">Notification sound is on for this browser.</text>
+    <text x="64" y="322" font-size="14" fill="#7f94aa">Illustration of the controls · not a live screenshot</text>
+  </g>
+</svg>

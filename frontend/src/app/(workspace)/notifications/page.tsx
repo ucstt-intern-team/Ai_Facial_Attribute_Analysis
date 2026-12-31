@@ -44,6 +44,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Pagination } from "@/components/ui/pagination";
 import { useWorkspacePage } from "../_components/workspace-page-context";
 import DeviceNotificationControl from "@/components/notifications/device-notification-control";
+import NotificationSoundControl from "@/components/notifications/notification-sound-control";
 
 type Filter = "all" | NotificationCategory;
 const NOTIFICATIONS_PER_PAGE = 5;
@@ -491,6 +492,7 @@ export default function NotificationsPage() {
         <div className="flex flex-wrap items-center gap-2">
 
           <DeviceNotificationControl />
+          <NotificationSoundControl />
 
           <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800">
             <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">

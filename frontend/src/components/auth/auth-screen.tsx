@@ -30,11 +30,20 @@ import { getAuthEmailDeliveryErrorMessage } from "@/lib/auth-email-delivery-erro
 import { EMAIL_HTML_PATTERN, EMAIL_PATTERN, getPasswordError, PASSWORD_HTML_PATTERN } from "@/lib/auth-validation";
 import { AUTH_OTP_EMAIL_STORAGE_KEY, startAuthOtpCountdown } from "@/lib/login-type";
 import { AppMark } from "@/components/ui";
+import StudentRegistrationFields from "@/components/auth/student-registration-fields";
+import { validateRegistrationDetails, validateStudentFields, type StudentRegistrationDetails } from "@/lib/student-record-validation";
 
 export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
   const router = useRouter();
   const mode = initialMode;
   const [name, setName] = useState("");
+  const [studentDetails, setStudentDetails] = useState<StudentRegistrationDetails>({
+    major: "", academic_year: "", roll_no: "", gender: "",
+  });
+  const [studentTouched, setStudentTouched] = useState<Partial<Record<keyof StudentRegistrationDetails | "name", boolean>>>({});
+  const [studentSubmitted, setStudentSubmitted] = useState(false);
+  const studentErrors = validateRegistrationDetails(studentDetails);
+  const nameError = validateStudentFields({ name, academic_year: "", roll_no: "" }).name;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -96,6 +105,15 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
     if (authActionLocked.current) return;
     if (!hasSupabaseConfig) return;
 
+    if (mode === "signup") {
+      setStudentSubmitted(true);
+      const errors = { name: nameError, ...studentErrors };
+      const first = (["name", "major", "academic_year", "roll_no", "gender"] as const).find((field) => errors[field]);
+      if (first) {
+        (event.currentTarget.elements.namedItem(first) as HTMLElement | null)?.focus();
+        return;
+      }
+    }
     const normalizedEmail = email.trim().toLowerCase();
     if (!EMAIL_PATTERN.test(normalizedEmail)) {
       setTouched((current) => ({ ...current, email: true }));
@@ -147,7 +165,13 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
           email: normalizedEmail,
           password,
           options: {
-            data: { name: name.trim() },
+            data: {
+              name: name.trim(),
+              major: studentDetails.major,
+              academic_year: studentDetails.academic_year,
+              roll_no: studentDetails.roll_no,
+              gender: studentDetails.gender,
+            },
             emailRedirectTo: `${window.location.origin}/register?face-enroll=1`,
           },
         });
@@ -419,8 +443,8 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
             {mode === "signup" && (
               <div>
 
-                <label className="mb-2 block text-xs font-semibold tracking-wide text-slate-300">
-                  FULL NAME
+                <label htmlFor="signup-name" className="mb-2 block text-xs font-semibold tracking-wide text-slate-300">
+                  USERNAME
                 </label>
 
                 <div className="relative">
@@ -431,16 +455,22 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
                   />
 
                   <input
+                    id="signup-name"
+                    name="name"
                     required
                     maxLength={100}
-                    autoComplete="name"
+                    autoComplete="username"
+                    aria-invalid={Boolean((studentSubmitted || studentTouched.name) && nameError)}
+                    aria-describedby={(studentSubmitted || studentTouched.name) && nameError ? "signup-name-error" : undefined}
+                    onBlur={() => setStudentTouched((current) => ({ ...current, name: true }))}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your full name"
+                    placeholder="Enter username without spaces"
                     className="h-14 w-full rounded-2xl border border-white/10 bg-white/[0.045] pl-12 pr-4 text-sm text-white outline-none transition-all duration-300 placeholder:text-slate-500 hover:border-white/20 hover:bg-white/[0.07] focus:border-cyan-400/60 focus:bg-cyan-400/[0.04] focus:ring-4 focus:ring-cyan-400/10"
                   />
 
                 </div>
+                {(studentSubmitted || studentTouched.name) && nameError && <p id="signup-name-error" role="alert" className="mt-1 text-xs text-rose-300">{nameError}</p>}
               </div>
             )}
 
@@ -476,6 +506,15 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
               </div>
               {emailError && <p id="auth-email-error" role="alert" className="mt-1.5 text-xs text-rose-300">{emailError}</p>}
             </div>
+
+            {mode === "signup" && (
+              <StudentRegistrationFields
+                values={studentDetails}
+                errors={Object.fromEntries(Object.entries(studentErrors).filter(([field]) => studentSubmitted || studentTouched[field as keyof StudentRegistrationDetails]))}
+                onChange={(field, value) => setStudentDetails((current) => ({ ...current, [field]: value }))}
+                onBlur={(field) => setStudentTouched((current) => ({ ...current, [field]: true }))}
+              />
+            )}
 
             {/* PASSWORD INPUT */}
             <div>
@@ -643,6 +682,15 @@ export default function AuthScreen({ initialMode = "signin" }: { initialMode?: "
             </Link>
 
           </p>
+
+          {mode === "signin" && (
+            <p className="mt-4 text-center text-sm text-slate-400">
+              Need registration help?{" "}
+              <Link href="/contact-student-affairs" className="font-semibold text-cyan-400 hover:text-cyan-200">
+                Contact Student Affairs
+              </Link>
+            </p>
+          )}
 
           {/* FOOTER */}
           <div className="mt-9 flex items-center justify-center gap-2 border-t border-white/[0.08] pt-6 text-xs text-slate-500">

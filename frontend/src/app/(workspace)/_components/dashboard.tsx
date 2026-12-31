@@ -134,9 +134,13 @@ export default function Dashboard({ children, initialRole }: { children: ReactNo
         if (error) throw error;
 
         const created = data as NotificationRow;
-        void dispatchDeviceNotification(created.id).catch((pushError: unknown) => {
+        const delivery = dispatchDeviceNotification(created.id).catch((pushError: unknown) => {
           console.error("Could not dispatch a security device notification:", pushError);
         });
+        // Give the sign-out notification time to send without delaying sign-out indefinitely.
+        if (eventType === "sign_out") {
+          await Promise.race([delivery, new Promise<void>((resolve) => window.setTimeout(resolve, 2000))]);
+        }
 
         setNotifications((current) => {
           const exists = current.some((item) => item.id === created.id);

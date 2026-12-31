@@ -158,6 +158,9 @@ export async function dispatchDeviceNotification(notificationId: string, sharedW
     body: JSON.stringify({ notificationId, sharedWorkspaceNotification }),
     cache: "no-store",
   });
+  // A notification can outlive the session that created it, especially on sign-out.
+  // There is no device delivery to perform once the session has ended.
+  if (response.status === 401) return;
   if (!response.ok) {
     const result = await response.json().catch(() => ({})) as { error?: string };
     throw new Error(result.error || "Could not send a device notification.");

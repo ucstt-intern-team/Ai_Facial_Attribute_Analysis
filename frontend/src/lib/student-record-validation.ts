@@ -1,5 +1,39 @@
 export type StudentFieldErrors = Partial<Record<"name" | "academic_year" | "roll_no", string>>;
 
+export const STUDENT_MAJORS = [
+  { value: "CS", label: "CS · Computer Science" },
+  { value: "CT", label: "CT · Computer Technology" },
+] as const;
+
+export const STUDENT_GENDERS = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+] as const;
+
+export type StudentRegistrationDetails = {
+  major: string;
+  academic_year: string;
+  roll_no: string;
+  gender: string;
+};
+
+export type RegistrationFieldErrors = Partial<Record<keyof StudentRegistrationDetails, string>>;
+
+export function validateRegistrationDetails(values: StudentRegistrationDetails): RegistrationFieldErrors {
+  const academic = validateStudentFields({ name: "Student", ...values }, true);
+  const errors: RegistrationFieldErrors = {
+    academic_year: academic.academic_year,
+    roll_no: academic.roll_no,
+  };
+  if (!STUDENT_MAJORS.some((option) => option.value === values.major)) {
+    errors.major = "Choose CS or CT.";
+  }
+  if (!STUDENT_GENDERS.some((option) => option.value === values.gender)) {
+    errors.gender = "Choose a gender.";
+  }
+  return errors;
+}
+
 export function validateStudentFields(
   values: { name: string; academic_year: string; roll_no: string },
   requireAcademicFields = false,
