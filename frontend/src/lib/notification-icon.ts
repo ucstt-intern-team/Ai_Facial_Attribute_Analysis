@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Bell,
   Building2,
+  FilePenLine,
   LogIn,
   LogOut,
   ShieldAlert,
@@ -88,6 +89,19 @@ export function getNotificationIcon(notification: NotificationRow) {
     };
   }
 
+  // Student Record Updated - Blue
+  if (
+    event.includes("student_record_updated") ||
+    event.includes("student_updated") ||
+    event.includes("student_record_changed")
+  ) {
+    return {
+      Icon: FilePenLine,
+      iconClass: "text-blue-700 dark:text-blue-300",
+      bgClass: "bg-blue-50 dark:bg-blue-950",
+    };
+  }
+
   // Profile Updated - Blue
   if (
     event.includes("profile_updated") ||
@@ -139,6 +153,7 @@ export function getNotificationIcon(notification: NotificationRow) {
     };
   }
 
+  // Notice Notifications - Emerald
   if (notification.category === "notice") {
     return {
       Icon: Bell,

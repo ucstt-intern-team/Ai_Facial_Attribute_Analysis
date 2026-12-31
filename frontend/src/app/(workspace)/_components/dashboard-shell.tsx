@@ -33,7 +33,7 @@ type Props = {
 };
 
 const studentAffairsNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "University dashboard", icon: LayoutDashboard },
+  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
   { id: "users", label: "Student registry", icon: ContactRound },
   { id: "face-matching", label: "Student face search", icon: UserRoundSearch },
   { id: "search", label: "Face recognition", icon: PresentationIcon },
@@ -45,7 +45,7 @@ const studentAffairsNavItems: { id: AppTab; label: string; icon: LucideIcon }[] 
 ];
 
 const studentNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
-  { id: "overview", label: "University dashboard", icon: LayoutDashboard },
+  { id: "overview", label: "Dashboard", icon: LayoutDashboard },
   { id: "face-matching", label: "Face check", icon: UserRoundSearch },
   { id: "search", label: "Face recognition", icon: PresentationIcon },
   { id: "face", label: "Face enrollment", icon: ScanFace },
