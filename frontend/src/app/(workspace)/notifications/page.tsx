@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays,
   format,
@@ -11,22 +11,15 @@ import {
 } from "date-fns";
 
 import {
-  AlertCircle,
   Bell,
-  Building2,
   Check,
   CheckCheck,
+  ChevronDown,
   Clock3,
   Eye,
   LoaderCircle,
-  LogIn,
-  LogOut,
-  ShieldAlert,
-  ShieldCheck,
+  SlidersHorizontal,
   Trash2,
-  UserMinus,
-  UserPlus,
-  UserRoundPen,
 } from "lucide-react";
 
 import type {
@@ -43,11 +36,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Pagination } from "@/components/ui/pagination";
 import { useWorkspacePage } from "../_components/workspace-page-context";
+
 import DeviceNotificationControl from "@/components/notifications/device-notification-control";
 import NotificationSoundControl from "@/components/notifications/notification-sound-control";
 import { getNotificationIcon } from "@/lib/notification-icon";
 
 type Filter = "all" | NotificationCategory;
+
 const NOTIFICATIONS_PER_PAGE = 5;
 
 export default function NotificationsPage() {
@@ -72,17 +67,45 @@ export default function NotificationsPage() {
   const [deletingNotificationId, setDeletingNotificationId] =
     useState<string | null>(null);
 
-  // Bulk delete states
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] =
     useState(false);
 
-  // Check the actual role loaded from Supabase.
+  // Notification settings dropdown
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+
+  // Close settings when clicking outside or pressing Escape.
+  useEffect(() => {
+    function handleOutsideClick(event: PointerEvent) {
+      if (
+        settingsRef.current &&
+        !settingsRef.current.contains(event.target as Node)
+      ) {
+        setSettingsOpen(false);
+      }
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSettingsOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
   const isAdmin = role === "student_affairs";
 
-  // Everyone sees personal security and notice alerts. Student Affairs also
-  // receives the shared workspace feed.
+  // Notification visibility based on user role.
   const scopedNotifications = useMemo(() => {
     if (isAdmin) {
       return notifications;
@@ -93,30 +116,33 @@ export default function NotificationsPage() {
     );
   }, [isAdmin, notifications]);
 
-  const activeFilter: Filter = filter;
-
-  // Get notifications for the currently selected tab.
   const visibleNotifications = useMemo(() => {
     return scopedNotifications.filter((notification) => {
       return (
-        activeFilter === "all" ||
-        notification.category === activeFilter
+        filter === "all" ||
+        notification.category === filter
       );
     });
-  }, [activeFilter, scopedNotifications]);
+  }, [filter, scopedNotifications]);
 
-  const pageCount = Math.max(1, Math.ceil(visibleNotifications.length / NOTIFICATIONS_PER_PAGE));
+  const pageCount = Math.max(
+    1,
+    Math.ceil(visibleNotifications.length / NOTIFICATIONS_PER_PAGE)
+  );
+
   const currentPage = Math.min(page, pageCount);
+
   const pageNotifications = visibleNotifications.slice(
     (currentPage - 1) * NOTIFICATIONS_PER_PAGE,
-    currentPage * NOTIFICATIONS_PER_PAGE,
+    currentPage * NOTIFICATIONS_PER_PAGE
   );
 
   useEffect(() => {
-    if (page > pageCount) setPage(pageCount);
+    if (page > pageCount) {
+      setPage(pageCount);
+    }
   }, [page, pageCount]);
 
-  // Only count selected notifications that are visible in this tab.
   const selectedVisibleNotifications = useMemo(() => {
     return visibleNotifications.filter((notification) =>
       selectedIds.includes(notification.id)
@@ -125,8 +151,7 @@ export default function NotificationsPage() {
 
   const allVisibleSelected =
     visibleNotifications.length > 0 &&
-    selectedVisibleNotifications.length ===
-      visibleNotifications.length;
+    selectedVisibleNotifications.length === visibleNotifications.length;
 
   const unreadCount = scopedNotifications.filter(
     (notification) => !notification.read_at
@@ -216,7 +241,7 @@ export default function NotificationsPage() {
   }
 
   // --------------------------------------------------
-  // Select or deselect one notification
+  // Select one notification
   // --------------------------------------------------
 
   function toggleNotificationSelection(id: string) {
@@ -314,7 +339,7 @@ export default function NotificationsPage() {
   }
 
   // --------------------------------------------------
-  // Change notification tab
+  // Change notification filter
   // --------------------------------------------------
 
   function handleFilterChange(value: Filter) {
@@ -326,67 +351,246 @@ export default function NotificationsPage() {
   return (
     <section className="flex min-h-[calc(100vh-6.5rem)] w-full flex-col overflow-hidden rounded-[24px] border border-slate-200/90 bg-white shadow-sm shadow-slate-200/30 dark:border-slate-700 dark:bg-slate-950 dark:shadow-black/20">
 
-      {/* Header */}
-      <div className="flex flex-col gap-5 border-b border-slate-100 bg-gradient-to-r from-white via-white to-blue-50/60 px-5 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-7 dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
+      {/* ==========================================
+          HEADER
+      ========================================== */}
 
-        <div>
-          <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
-            Account activity · 15 day timeline
-          </p>
+      <div className="border-b border-slate-100 bg-gradient-to-r from-white via-white to-blue-50/60 px-5 py-6 sm:px-8 sm:py-7 dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
 
-          <h2 className="mt-1.5 text-2xl font-semibold tracking-[-0.04em] text-slate-900 dark:text-white">
-            {isAdmin ? "Notification center" : "Notifications"}
-          </h2>
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
 
-          <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
-            {isAdmin
-              ? "Account security, university notices, and Student Affairs updates."
-              : "Account security alerts and university notices."}
-          </p>
-        </div>
+          {/* Title */}
 
-        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0">
 
-          <DeviceNotificationControl />
-          <NotificationSoundControl />
-
-          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800">
-            <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">
-              Unread
+            <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-blue-700 dark:text-blue-300">
+              Account activity · 15 day timeline
             </p>
 
-            <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
-              {unreadCount}
+            <h2 className="mt-1.5 text-2xl font-semibold tracking-[-0.04em] text-slate-900 dark:text-white">
+              {isAdmin ? "Notification center" : "Notifications"}
+            </h2>
+
+            <p className="mt-1.5 max-w-md text-xs leading-5 text-slate-600 dark:text-slate-300">
+              {isAdmin
+                ? "Account security, university notices, and Student Affairs updates."
+                : "Account security alerts and university notices."}
             </p>
+
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800">
-            <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">
-              Stored for
-            </p>
+          {/* Header actions */}
 
-            <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
-              15 days
-            </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+
+            {/* ======================================
+                NOTIFICATION SETTINGS DROPDOWN
+            ====================================== */}
+
+            <div
+              ref={settingsRef}
+              className="relative z-30"
+            >
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((open) => !open)}
+                aria-expanded={settingsOpen}
+                aria-haspopup="true"
+                aria-controls="notification-settings-menu"
+                className={`group inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${
+                  settingsOpen
+                    ? "border-blue-300 bg-blue-50 text-blue-700 shadow-sm dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-blue-50/70 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-700 dark:hover:bg-slate-700"
+                }`}
+              >
+
+                <SlidersHorizontal
+                  size={16}
+                  className="transition-transform duration-200 group-hover:rotate-12"
+                />
+
+                <span>Noti Settings</span>
+
+                <ChevronDown
+                  size={14}
+                  className={`transition-transform duration-200 ${
+                    settingsOpen ? "rotate-180" : ""
+                  }`}
+                />
+
+              </button>
+
+              {/* Dropdown panel */}
+
+              {settingsOpen && (
+
+                <div
+                  id="notification-settings-menu"
+                  role="region"
+                  aria-label="Notification settings"
+                  className="absolute right-0 top-[calc(100%+12px)] z-50 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10 ring-1 ring-black/[0.02] dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/30"
+                >
+
+                  {/* Dropdown heading */}
+
+                  <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-3.5 dark:border-slate-700 dark:bg-slate-800/70">
+
+                    <div className="flex items-center gap-2.5">
+
+                      <span className="flex size-9 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                        <SlidersHorizontal size={17} />
+                      </span>
+
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                          Notification settings
+                        </p>
+
+                        <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                          Manage your notification preferences
+                        </p>
+                      </div>
+
+                    </div>
+
+                  </div>
+
+                  {/* Firebase notification settings */}
+
+                  <div className="space-y-3 p-4">
+
+                    <div className="rounded-xl border border-slate-200 bg-white p-3 transition-colors dark:border-slate-700 dark:bg-slate-800/60">
+
+                      <div className="mb-2.5 flex items-center gap-2">
+
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                          <Bell size={16} />
+                        </span>
+
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            Firebase alerts
+                          </p>
+
+                          <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                            Browser push notifications
+                          </p>
+                        </div>
+
+                      </div>
+
+                      <div className="notification-dropdown-control">
+
+                        <DeviceNotificationControl />
+
+                      </div>
+
+                    </div>
+
+                    {/* Notification sound settings */}
+
+                    <div className="rounded-xl border border-slate-200 bg-white p-3 transition-colors dark:border-slate-700 dark:bg-slate-800/60">
+
+                      <div className="mb-2.5 flex items-center gap-2">
+
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                          <SlidersHorizontal size={16} />
+                        </span>
+
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            Notification sound
+                          </p>
+
+                          <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                            Manage and test alert sounds
+                          </p>
+                        </div>
+
+                      </div>
+
+                      <div className="notification-dropdown-control">
+
+                        <NotificationSoundControl />
+
+                      </div>
+
+                    </div>
+
+                  </div>
+
+                  <div className="border-t border-slate-100 px-4 py-2.5 dark:border-slate-700">
+
+                    <p className="text-center text-[10px] text-slate-400 dark:text-slate-500">
+                      Your notification preferences
+                    </p>
+
+                  </div>
+
+                </div>
+
+              )}
+
+            </div>
+
+            {/* Unread statistic */}
+
+            <div className="min-w-[76px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800">
+
+              <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">
+                Unread
+              </p>
+
+              <p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                {unreadCount}
+              </p>
+
+            </div>
+
+            {/* Retention statistic */}
+
+            <div className="min-w-[90px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 dark:border-slate-600 dark:bg-slate-800">
+
+              <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-300">
+                Stored for
+              </p>
+
+              <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
+                15 days
+              </p>
+
+            </div>
+
+            {/* Mark all read */}
+
+            <button
+              type="button"
+              onClick={() => void onMarkAllRead()}
+              disabled={!unreadCount}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#10243a] px-3.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#183552] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none dark:bg-blue-700 dark:hover:bg-blue-600"
+            >
+
+              <CheckCheck size={14} />
+
+              Mark all read
+
+            </button>
+
           </div>
 
-          <button
-            type="button"
-            onClick={() => void onMarkAllRead()}
-            disabled={!unreadCount}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#10243a] px-3.5 text-xs font-semibold text-white transition hover:bg-[#183552] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-blue-700 dark:hover:bg-blue-600"
-          >
-            <CheckCheck size={14} />
-            Mark all read
-          </button>
-
         </div>
+
       </div>
 
-      {/* Bulk Selection Toolbar */}
+      {/* ==========================================
+          BULK SELECTION TOOLBAR
+      ========================================== */}
+
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 sm:px-8 dark:border-slate-700">
 
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+
           <input
             type="checkbox"
             checked={allVisibleSelected}
@@ -396,7 +600,9 @@ export default function NotificationsPage() {
             }
             className="size-4 rounded border-slate-300 accent-blue-600"
           />
+
           Select all
+
         </label>
 
         <div className="flex items-center gap-2">
@@ -412,33 +618,37 @@ export default function NotificationsPage() {
               selectedVisibleNotifications.length === 0 ||
               bulkDeleting
             }
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-semibold text-white transition-all duration-200 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
           >
+
             {bulkDeleting ? (
-              <LoaderCircle
-                size={15}
-                className="animate-spin"
-              />
+              <LoaderCircle size={15} className="animate-spin" />
             ) : (
               <Trash2 size={15} />
             )}
 
             {bulkDeleting
               ? "Deleting..."
-              : `Delete  (${selectedVisibleNotifications.length})`}
+              : `Delete (${selectedVisibleNotifications.length})`}
+
           </button>
 
         </div>
+
       </div>
 
-      {/* Filters */}
+      {/* ==========================================
+          FILTER TABS
+      ========================================== */}
+
       <div
         role="tablist"
         aria-label="Filter notifications"
-        className="flex gap-1 border-b border-slate-100 px-5 py-3 sm:px-8 dark:border-slate-700"
+        className="flex gap-1 overflow-x-auto border-b border-slate-100 px-5 py-3 sm:px-8 dark:border-slate-700"
       >
+
         {filters.map((value) => {
-          const selected = activeFilter === value;
+          const selected = filter === value;
 
           return (
             <button
@@ -447,9 +657,9 @@ export default function NotificationsPage() {
               role="tab"
               aria-selected={selected}
               onClick={() => handleFilterChange(value)}
-              className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize transition ${
+              className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold capitalize transition-all duration-200 ${
                 selected
-                  ? "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                  ? "bg-blue-50 text-blue-800 shadow-sm dark:bg-blue-950 dark:text-blue-200"
                   : "text-slate-600 hover:bg-slate-50 hover:text-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
               }`}
             >
@@ -463,9 +673,13 @@ export default function NotificationsPage() {
             </button>
           );
         })}
+
       </div>
 
-      {/* Notification List */}
+      {/* ==========================================
+          NOTIFICATION LIST
+      ========================================== */}
+
       {loading && notifications.length === 0 ? (
 
         <div
@@ -492,14 +706,15 @@ export default function NotificationsPage() {
             return (
               <li
                 key={notification.id}
-                className={`flex items-start gap-3 px-5 py-5 transition sm:px-8 ${
+                className={`flex items-start gap-3 px-5 py-5 transition-colors sm:px-8 ${
                   notification.read_at
-                    ? "bg-white dark:bg-slate-950"
-                    : "bg-blue-50/40 dark:bg-blue-950/30"
+                    ? "bg-white hover:bg-slate-50/70 dark:bg-slate-950 dark:hover:bg-slate-900"
+                    : "bg-blue-50/40 hover:bg-blue-50/70 dark:bg-blue-950/30 dark:hover:bg-blue-950/50"
                 }`}
               >
 
-                {/* Select individual notification */}
+                {/* Checkbox */}
+
                 <input
                   type="checkbox"
                   checked={selectedIds.includes(notification.id)}
@@ -511,12 +726,15 @@ export default function NotificationsPage() {
                   className="mt-3 size-4 shrink-0 cursor-pointer rounded border-slate-300 accent-blue-600 disabled:cursor-not-allowed"
                 />
 
-                {/* Notification Icon */}
+                {/* Notification icon */}
+
                 <span
                   className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${bgClass} ${iconClass}`}
                 >
                   <Icon size={18} />
                 </span>
+
+                {/* Notification information */}
 
                 <div className="min-w-0 flex-1">
 
@@ -548,6 +766,7 @@ export default function NotificationsPage() {
                   </p>
 
                   <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+
                     <Clock3 size={12} />
 
                     <time
@@ -556,25 +775,31 @@ export default function NotificationsPage() {
                     >
                       {formatRelativeTime(notification.created_at)}
                     </time>
+
                   </p>
 
-                  <div className="mt-2 flex flex-wrap gap-2">
+                  {!notification.read_at && (
 
-                    {!notification.read_at && (
+                    <div className="mt-2">
+
                       <button
                         type="button"
                         onClick={() =>
                           void onMarkRead(notification.id)
                         }
-                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-blue-700 dark:text-slate-300 dark:hover:text-blue-300"
                       >
                         <Check size={12} />
                         Mark read
                       </button>
-                    )}
 
-                  </div>
+                    </div>
+
+                  )}
+
                 </div>
+
+                {/* Notification actions */}
 
                 <div className="flex shrink-0 items-center gap-1">
 
@@ -601,6 +826,7 @@ export default function NotificationsPage() {
                     }
                     className="rounded-lg p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-rose-950 dark:hover:text-rose-300"
                   >
+
                     {deletingNotificationId === notification.id ? (
                       <LoaderCircle
                         size={15}
@@ -609,9 +835,11 @@ export default function NotificationsPage() {
                     ) : (
                       <Trash2 size={15} />
                     )}
+
                   </button>
 
                 </div>
+
               </li>
             );
           })}
@@ -621,6 +849,7 @@ export default function NotificationsPage() {
       ) : (
 
         <div className="flex flex-1 items-center justify-center p-8">
+
           <EmptyState
             title="You're all caught up"
             detail={
@@ -635,25 +864,39 @@ export default function NotificationsPage() {
               </span>
             }
           />
+
         </div>
 
       )}
 
-      {/* Footer */}
+      {/* ==========================================
+          FOOTER / PAGINATION
+      ========================================== */}
+
       <div className="bg-slate-50/70 dark:bg-slate-900">
+
         <Pagination
           page={currentPage}
           pageSize={NOTIFICATIONS_PER_PAGE}
           totalItems={visibleNotifications.length}
-          itemLabel={visibleNotifications.length === 1 ? "alert" : "alerts"}
+          itemLabel={
+            visibleNotifications.length === 1
+              ? "alert"
+              : "alerts"
+          }
           onPageChange={setPage}
         />
+
         <p className="px-5 pb-3 text-[10px] text-slate-500 sm:px-8 dark:text-slate-400">
           Alerts are shown from the last 15 days.
         </p>
+
       </div>
 
-      {/* Preview Modal */}
+      {/* ==========================================
+          PREVIEW MODAL
+      ========================================== */}
+
       {preview && (
         <NotificationPreview
           notification={preview}
@@ -661,7 +904,10 @@ export default function NotificationsPage() {
         />
       )}
 
-      {/* Single Delete Confirmation */}
+      {/* ==========================================
+          SINGLE DELETE CONFIRMATION
+      ========================================== */}
+
       {deleteTarget && (
         <ConfirmDeleteDialog
           title="Delete notification?"
@@ -677,7 +923,10 @@ export default function NotificationsPage() {
         />
       )}
 
-      {/* Bulk Delete Confirmation */}
+      {/* ==========================================
+          BULK DELETE CONFIRMATION
+      ========================================== */}
+
       {showBulkDeleteConfirm && (
         <ConfirmDeleteDialog
           title="Delete notifications?"
@@ -734,11 +983,11 @@ function NotificationPreview({
       onClose={onClose}
       width="max-w-[560px]"
     >
+
       <div className="space-y-5 p-5 sm:p-6">
 
         <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
 
-          {/* Preview Notification Icon */}
           <span
             className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${bgClass} ${iconClass}`}
           >
@@ -777,6 +1026,7 @@ function NotificationPreview({
         </div>
 
         <section>
+
           <h4 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
             Details
           </h4>
@@ -784,6 +1034,7 @@ function NotificationPreview({
           <p className="mt-2 whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
             {notification.message}
           </p>
+
         </section>
 
         <dl className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800">
@@ -809,6 +1060,7 @@ function NotificationPreview({
           </div>
 
           <div className="sm:col-span-2">
+
             <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Stored until
             </dt>
@@ -816,11 +1068,13 @@ function NotificationPreview({
             <dd className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-100">
               {expiresAt}
             </dd>
+
           </div>
 
         </dl>
 
         <div className="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-700">
+
           <button
             type="button"
             onClick={onClose}
@@ -828,9 +1082,11 @@ function NotificationPreview({
           >
             Close preview
           </button>
+
         </div>
 
       </div>
+
     </ModalFrame>
   );
 }
