@@ -19,10 +19,10 @@ import {
   ShieldCheck,
   Sparkles,
   UserPlus,
-  Video,
   Workflow,
   Zap,
   Layers3,
+  GraduationCap,
 } from "lucide-react";
 
 /* ==========================================
@@ -33,7 +33,7 @@ const modelDetails = [
   {
     name: "FaceNet512",
     dimension: "512 Dimensions",
-    category: "Face Embedding Model",
+    category: "Face Recognition Technology Model",
     type: "Recognition",
     icon: ScanFace,
     gradient: "from-blue-500 to-cyan-400",
@@ -50,7 +50,7 @@ const modelDetails = [
   {
     name: "ArcFace",
     dimension: "512 Dimensions",
-    category: "Face Embedding Model",
+    category: "Face Recognition Technology Model",
     type: "Recognition",
     icon: ScanFace,
     gradient: "from-purple-500 to-pink-400",
@@ -73,12 +73,12 @@ const modelDetails = [
     gradient: "from-cyan-500 to-blue-500",
     iconBg: "bg-cyan-500/10 text-cyan-500",
     description:
-      "Framework for facial analysis and FaceNet512 / ArcFace embeddings.",
+      "Framework support for face verification and FaceNet512 / ArcFace embedding workflows.",
     how: [
       "Receive a face image.",
-      "Analyze age, gender and emotion.",
+      "Prepare and analyze the detected face.",
       "Generate FaceNet512 / ArcFace embeddings.",
-      "Return analysis results and embeddings.",
+      "Return face verification results and embeddings.",
     ],
   },
   {
@@ -107,7 +107,7 @@ const modelDetails = [
     gradient: "from-emerald-500 to-teal-400",
     iconBg: "bg-emerald-500/10 text-emerald-500",
     description:
-      "Detects facial landmarks for pose checks, eye measurements and video processing.",
+      "Detects facial landmarks to support face alignment, pose checks and image validation.",
     how: [
       "Receive an image or camera frame.",
       "Detect facial landmarks.",
@@ -124,9 +124,9 @@ const modelDetails = [
     gradient: "from-slate-500 to-slate-700",
     iconBg: "bg-slate-500/10 text-slate-600",
     description:
-      "Handles image processing, face cropping, alignment and video-frame extraction.",
+      "Handles image processing, face cropping, resizing and alignment.",
     how: [
-      "Read images and video frames.",
+      "Read and prepare input images.",
       "Resize images and face crops.",
       "Crop and align face regions.",
       "Provide the OpenCV detector option.",
@@ -141,159 +141,115 @@ const modelDetails = [
 
 const workflowDetails = [
   {
-    title: "Face Enrollment",
-    subtitle: "Capture poses and create a profile",
+    title: "Student Registration",
+    subtitle: "Register students and create complete profiles",
     icon: UserPlus,
     color: "blue",
-    input: "Five guided face images.",
-    output:
-      "Saved face profile with model embeddings.",
+    input: "Student personal details, academic information and registration documents.",
+    output: "A new student record with registration details and an enrolled face profile, when required.",
     model:
-      "FaceMesh pose checks and FaceNet512 / ArcFace embeddings.",
+      "Registration form validation, student record management and face enrollment using FaceMesh and FaceNet512 / ArcFace.",
     steps: [
       {
-        title: "Guided Capture",
+        title: "Enter Student Information",
         description:
-          "Capture front, left, right, up and down poses.",
+          "Provide the student's personal details, contact information and academic information.",
       },
       {
-        title: "Pose Check",
+        title: "Validate Registration Details",
         description:
-          "Check each head pose with facial landmarks.",
+          "Check required fields and verify that the submitted information is complete.",
       },
       {
-        title: "Capture Validation",
+        title: "Capture Student Face",
         description:
-          "Validate face position and image quality.",
+          "Capture the required face images and check image quality and head position for face enrollment.",
       },
       {
-        title: "Embedding Generation",
+        title: "Create Student Profile",
         description:
-          "Generate embeddings from aligned faces.",
+          "Generate face embeddings when face enrollment is enabled and associate them with the student profile.",
       },
       {
-        title: "Save Profile",
+        title: "Save Registration",
         description:
-          "Save embeddings to the user profile.",
+          "Save the student's registration information in the student records.",
       },
     ],
   },
   {
-    title: "Face Recognition",
-    subtitle: "Detect and analyze faces",
-    icon: ScanFace,
+    title: "Student Record Management",
+    subtitle: "View, search and manage student information",
+    icon: Database,
     color: "purple",
-    input: "Uploaded image or live camera.",
+    input: "Student details, registration records or a search query.",
     output:
-      "Detected faces and analysis results.",
+      "Organized student information and the selected student's registration record.",
     model:
-      "RetinaFace, MediaPipe and OpenCV detect faces. DeepFace estimates age, gender and emotion.",
+      "Student database queries, record validation and role-based access to student information.",
     steps: [
       {
-        title: "Choose an Input",
+        title: "Access Student Registry",
         description:
-          "Upload an image or use the camera.",
+          "Open the student registry to view the available student records.",
       },
       {
-        title: "Face Detection",
+        title: "Search Student Records",
         description:
-          "Detect one or more faces.",
+          "Find a student using available information such as student ID or name.",
       },
       {
-        title: "Review Face Details",
+        title: "Review Student Details",
         description:
-          "Review face quality and estimates.",
+          "View the student's personal, contact and academic information.",
       },
       {
-        title: "Facial Analysis",
+        title: "Manage Registration Information",
         description:
-          "Estimate age, gender, expression and skin shade.",
+          "Review or update permitted student details and registration information.",
       },
       {
-        title: "Display Results",
+        title: "Display Updated Records",
         description:
-          "Display each face result.",
+          "Show the selected student record and its current information.",
       },
     ],
   },
   {
-    title: "Face Matching",
-    subtitle: "Compare faces or search a group photo",
-    icon: ScanFace,
+    title: "Student Face Recognition",
+    subtitle: "Find an enrolled student using a face image",
+    icon: ScanSearch,
     color: "green",
-    input: "Enrolled profile or reference image.",
+    input: "A reference face image or a live camera capture.",
     output:
-      "Similarity score and match result.",
+      "A possible student match with the corresponding stored student information.",
     model:
-      "FaceNet512 / ArcFace embeddings and thresholds.",
+      "RetinaFace / supported face detector, FaceNet512 or ArcFace embeddings, and similarity thresholds.",
     steps: [
       {
-        title: "Select Faces",
+        title: "Choose a Face Image",
         description:
-          "Select a profile or upload a group and reference photo.",
+          "Upload a reference image or use the camera to capture the student's face.",
       },
       {
-        title: "Face Detection",
+        title: "Detect the Face",
         description:
-          "Detect and crop faces.",
+          "Locate the face in the image and prepare the face region for comparison.",
       },
       {
-        title: "Embedding Generation",
+        title: "Generate Face Recognition Technology",
         description:
-          "Generate face embeddings.",
+          "Extract a numerical face representation using the configured recognition model.",
       },
       {
-        title: "Similarity Comparison",
+        title: "Compare with Enrolled Profiles",
         description:
-          "Compare embedding similarity.",
+          "Compare the reference embedding with face profiles stored for registered students.",
       },
       {
-        title: "Matching Result",
+        title: "Display Student Match",
         description:
-          "Apply the threshold and show the result.",
-      },
-    ],
-  },
-  {
-    title: "Video Search",
-    subtitle: "Find a face in video frames",
-    icon: Video,
-    color: "orange",
-    input: "Reference face image and video.",
-    output:
-      "Possible matches and timestamps.",
-    model:
-      "MediaPipe processes video frames; FaceNet512 / ArcFace compare face embeddings.",
-    steps: [
-      {
-        title: "Upload Reference Face",
-        description:
-          "Choose a reference face.",
-      },
-      {
-        title: "Upload Video",
-        description:
-          "Upload a video.",
-      },
-      {
-        title: "Frame Extraction",
-        description:
-          "Extract video frames.",
-      },
-      {
-        title: "Face Detection",
-        description:
-          "Detect faces in each frame.",
-      },
-      {
-        title: "Face Comparison",
-        description:
-          "Compare faces with the reference.",
-      },
-      {
-        title: "Display Matches",
-        description:
-          "Show matches and timestamps.",
+          "Show the possible match and the associated student record when the similarity meets the configured threshold.",
       },
     ],
   },
@@ -365,7 +321,7 @@ export default function InformationRetrievalPage() {
             <div className="w-full min-w-0">
               <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-[10px] font-bold tracking-widest text-blue-600 dark:bg-blue-500/10 dark:text-blue-400">
                 <Sparkles size={14} />
-                UNIVERSITY ENROLLMENT TECHNOLOGY
+                SMART STUDENT REGISTRATION TECHNOLOGY
               </div>
 
               <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
@@ -373,32 +329,21 @@ export default function InformationRetrievalPage() {
               </h1>
 
               <p className="mt-3 w-full max-w-2xl text-xs leading-6 text-slate-300 min-[480px]:text-sm sm:leading-7">
-                Review the face analysis models and university enrollment workflows used by this system.
+                Explore the technologies and workflows that support student registration, student record management and student face recognition.
               </p>
             </div>
 
-            {/* AI FACE SCANNING ILLUSTRATION */}
+            {/* STUDENT REGISTRATION ILLUSTRATION */}
             <div
               aria-hidden="true"
               className="relative hidden size-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border border-cyan-300/20 bg-gradient-to-br from-blue-500/20 via-cyan-400/10 to-indigo-500/20 shadow-inner shadow-blue-300/10 md:flex lg:size-24"
             >
-              <svg
-                viewBox="0 0 96 96"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-[82%] w-[82%]"
-              >
-                <path d="M18 31V20H29M67 20H78V31M78 65V76H67M29 76H18V65" stroke="#67E8F9" strokeWidth="2.5" strokeLinecap="round" />
-                <path d="M48 17C35.8 17 27 26.7 27 40.2V49C27 64.2 36.2 77 48 77C59.8 77 69 64.2 69 49V40.2C69 26.7 60.2 17 48 17Z" stroke="#BFDBFE" strokeWidth="2.2" />
-                <path d="M37 42H41M55 42H59M42 57C45.5 60 50.5 60 54 57" stroke="#67E8F9" strokeWidth="2.4" strokeLinecap="round" />
-                <path d="M48 45L45 52H51L48 45Z" stroke="#93C5FD" strokeWidth="1.8" strokeLinejoin="round" />
-                <circle cx="37" cy="42" r="2" fill="#67E8F9" />
-                <circle cx="59" cy="42" r="2" fill="#67E8F9" />
-                <circle cx="48" cy="57" r="2" fill="#67E8F9" />
-                <path d="M24 48H72" stroke="#22D3EE" strokeWidth="1.5" strokeDasharray="3 4" opacity="0.8" />
-                <path d="M48 9V14M48 82V87M9 48H14M82 48H87" stroke="#60A5FA" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-              <span className="absolute left-4 right-4 top-1/2 h-px -translate-y-1/2 animate-pulse bg-cyan-300/80 shadow-[0_0_10px_2px_rgba(103,232,249,0.65)]" />
+              <GraduationCap
+                size={46}
+                strokeWidth={1.5}
+                className="text-cyan-200"
+              />
+              <span className="absolute bottom-3 right-3 size-2 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.8)]" />
             </div>
           </div>
 
@@ -415,7 +360,7 @@ export default function InformationRetrievalPage() {
               },
               {
                 label: "Main Functions",
-                value: "04",
+                value: "03",
                 description: "Core workflows",
                 icon: Workflow,
                 color: "text-purple-300",
@@ -430,10 +375,10 @@ export default function InformationRetrievalPage() {
                 bg: "bg-emerald-400/10",
               },
               {
-                label: "Capture Poses",
-                value: "05",
-                description: "Guided enrollment",
-                icon: Eye,
+                label: "Student Records",
+                value: "SSRS",
+                description: "Centralized information",
+                icon: Database,
                 color: "text-orange-300",
                 bg: "bg-orange-400/10",
               },
@@ -633,16 +578,15 @@ export default function InformationRetrievalPage() {
                   </h2>
 
                   <p className="mt-3 text-sm leading-7 text-slate-500 dark:text-slate-400">
-                    Four core processes: enrollment, recognition, matching and video search.
+                    Three core processes: student registration, student record management and student face recognition.
                   </p>
                 </div>
 
-                <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {[
-                    { value: "01", label: "Enrollment", color: "text-blue-600" },
-                    { value: "02", label: "Recognition", color: "text-purple-600" },
-                    { value: "03", label: "Matching", color: "text-emerald-600" },
-                    { value: "04", label: "Video Search", color: "text-orange-600" },
+                    { value: "01", label: "Student Registration", color: "text-blue-600" },
+                    { value: "02", label: "Student Records", color: "text-purple-600" },
+                    { value: "03", label: "Face Search", color: "text-emerald-600" },
                   ].map((item) => (
                     <div
                       key={item.label}
@@ -674,7 +618,7 @@ export default function InformationRetrievalPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-3">
                 {workflowDetails.map((workflow, index) => {
                   const Icon = workflow.icon;
                   const style = colorMap[workflow.color as keyof typeof colorMap];
@@ -897,7 +841,7 @@ export default function InformationRetrievalPage() {
 
                   <div>
                     <h4 className="text-sm font-bold">
-                      Face Embedding
+                      Face Recognition Technology
                     </h4>
                     <p className="text-[10px] text-slate-400">
                       Identity representation
@@ -906,7 +850,7 @@ export default function InformationRetrievalPage() {
                 </div>
 
                 <p className="mt-4 text-xs leading-7 text-slate-500 dark:text-slate-400">
-                  A numerical face representation used for identity comparison.
+                  A numerical representation generated from a face image to compare it with enrolled student profiles.
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -927,7 +871,7 @@ export default function InformationRetrievalPage() {
 
                   <div>
                     <h4 className="text-sm font-bold">
-                      Similarity Comparison
+                      Student Face Matching
                     </h4>
                     <p className="text-[10px] text-slate-400">
                       Facial matching process
@@ -936,7 +880,7 @@ export default function InformationRetrievalPage() {
                 </div>
 
                 <p className="mt-4 text-xs leading-7 text-slate-500 dark:text-slate-400">
-                  Compares face embeddings against a set threshold.
+                  Compares a captured face with enrolled student profiles using a configured similarity threshold.
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -960,11 +904,11 @@ export default function InformationRetrievalPage() {
 
               <div>
                 <h4 className="text-xs font-bold text-amber-900 dark:text-amber-300">
-                  Responsible Facial Data Processing
+                  Responsible Student Data Processing
                 </h4>
 
                 <p className="mt-2 text-[11px] leading-6 text-amber-900/80 dark:text-amber-200/80">
-                  Use facial data with permission. Results are estimates, not proof of identity.
+                  Protect student information and restrict access to authorized users. Face matching results should be reviewed before taking administrative action.
                 </p>
               </div>
             </div>
@@ -985,11 +929,11 @@ export default function InformationRetrievalPage() {
               </p>
 
               <h2 className="mt-2 text-xl font-bold">
-                Responsible Use of Facial Data
+                Student Information Privacy & Security
               </h2>
 
               <p className="mt-2 text-xs leading-7 text-slate-500 dark:text-slate-400">
-                Use permitted images, protect stored embeddings and limit access. Results are estimates, not proof of identity.
+                Protect student records, use face recognition only for authorized purposes and limit access to approved staff.
               </p>
             </div>
 
@@ -1012,7 +956,7 @@ export default function InformationRetrievalPage() {
           </div>
 
           <p className="mt-2 text-[10px] text-slate-400">
-            AI Face Recognition System
+            Smart Student Registration System
           </p>
 
           <p className="mt-1 text-[10px] text-slate-400">

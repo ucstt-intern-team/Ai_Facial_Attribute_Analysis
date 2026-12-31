@@ -474,7 +474,7 @@ export default function FaceMatchingPage() {
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-[#35516f] bg-[#1a3553] px-3 py-1.5 text-xs font-semibold text-[#bfdbfe]">
               <UserRoundSearch size={15} />
-              {isStudentAffairs ? "University face search" : "Private face check"}
+              {isStudentAffairs ? "Student face search" : "Private face check"}
             </span>
 
             <h2 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-3xl">

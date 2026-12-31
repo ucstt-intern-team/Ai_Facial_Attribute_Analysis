@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bell, CheckCircle2, ChevronUp, ContactRound, Info, LayoutDashboard, LogOut, PresentationIcon, ScanFace, SettingsIcon, UserRound, UserRoundSearch } from "lucide-react";
+import { ArrowRight, Bell, CheckCircle2, ChevronUp, ContactRound, Info, LayoutDashboard, LogOut, Megaphone, PresentationIcon, ScanFace, SettingsIcon, UserRound, UserRoundSearch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSidebar, Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import type { LucideIcon } from "lucide-react";
@@ -38,7 +38,7 @@ const studentAffairsNavItems: { id: AppTab; label: string; icon: LucideIcon }[] 
   { id: "face-matching", label: "Student face search", icon: UserRoundSearch },
   { id: "search", label: "Face recognition", icon: PresentationIcon },
   { id: "face", label: "Face enrollment", icon: ScanFace },
-  { id: "notices", label: "Notice board", icon: Bell },
+  { id: "notices", label: "Notice board", icon: Megaphone },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "setting", label: "Model information", icon: SettingsIcon },
   { id: "about", label: "About the system", icon: Info },
@@ -49,7 +49,7 @@ const studentNavItems: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: "face-matching", label: "Face check", icon: UserRoundSearch },
   { id: "search", label: "Face recognition", icon: PresentationIcon },
   { id: "face", label: "Face enrollment", icon: ScanFace },
-  { id: "notices", label: "Notice board", icon: Bell },
+  { id: "notices", label: "Notice board", icon: Megaphone },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "about", label: "About the system", icon: Info },
 ];

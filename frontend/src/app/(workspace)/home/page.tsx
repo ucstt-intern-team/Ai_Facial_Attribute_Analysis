@@ -82,7 +82,7 @@ export default function HomePage() {
             <div>
               <p className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-700 dark:text-blue-200">
                 <span className="size-1.5 rounded-full bg-blue-500 dark:bg-blue-400" />
-                SSRS
+                Smart Student Registration System
                 <span className="text-slate-300 dark:text-white/30">/</span>
                 Dashboard
               </p>
@@ -91,7 +91,7 @@ export default function HomePage() {
                 Your workspace,
                 <br className="hidden sm:block" />
                 at a glance
-                <span className="text-blue-600 dark:text-blue-400">.</span>
+                <span className="text-white">.</span>
               </h2>
 
               <p className="mt-4 max-w-[510px] text-sm leading-6 text-slate-600 dark:text-[#b8c8da] sm:text-[15px]">
@@ -476,13 +476,13 @@ function WorkspaceToolsPanel({
 
   const tools = [
     {
-      title: "Recognition",
+      title: "Face recognition",
       detail: "Detect faces in a camera capture or photo.",
       icon: Presentation,
       tab: "search" as const,
     },
     {
-      title: "Face matching",
+      title: "Student face search",
       detail: "Compare a face with your enrolled profile.",
       icon: UserRoundSearch,
       tab: "face-matching" as const,

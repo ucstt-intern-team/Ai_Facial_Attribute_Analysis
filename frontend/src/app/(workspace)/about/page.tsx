@@ -1,69 +1,70 @@
+
 "use client";
 
 import Link from "next/link";
 import {
   ArrowRight,
   Check,
-  Fingerprint,
-  ScanFace,
-  ShieldCheck,
   UserPlus,
+  Users,
+  FileCheck,
+  ShieldCheck,
   Sparkles,
-  Eye,
+  BookOpen,
   LockKeyhole,
+  GraduationCap,
 } from "lucide-react";
 
 const features = [
   {
-    title: "Face Enrollment",
-    subtitle: "Create your face profile",
+    title: "Student Registration",
+    subtitle: "Register and submit student information",
     points: [
-      "Capture your face",
-      "Create a face profile",
-      "Generate facial embeddings",
-      "Save your face profile",
+      "Enter personal information",
+      "Provide academic details",
+      "Submit registration information",
+      "Create student records",
     ],
     image:
-      "https://saltosystems.com/sites/default/files/styles/breakpoint_1920/public/images/contents/salto-xs4-face-prodcuts-mobile-self-enrollement-feature-01_0.png?itok=BHv3Mcrq",
-    imageAlt: "Mobile face enrollment with facial alignment guide",
+      "https://images.unsplash.com/photo-1523580494863-6f3031224c94?w=1000&auto=format&fit=crop&q=85",
+    imageAlt: "University students on campus",
     icon: UserPlus,
     color: "blue",
-    button: "Try Enrollment",
+    button: "Try Registration",
     href: "/faceenrollment",
   },
   {
-    title: "Face Recognition",
-    subtitle: "Analyze faces in a photo",
+    title: "Student Information",
+    subtitle: "Manage student information easily",
     points: [
-      "Find faces in an image",
-      "Detect multiple faces",
-      "View available facial attributes",
-      "Check face quality",
+      "View student information",
+      "Search student records",
+      "Manage student details",
+      "Access organized student data",
     ],
     image:
-      "https://res.cloudinary.com/upwork-cloud/image/upload/c_scale%2Cw_1000/v1688967290/catalog/1677744763008335872/yjlzeaziksik3iiqnpqk.jpg",
-    imageAlt: "Multiple faces detected with computer vision bounding boxes",
-    icon: ScanFace,
+      "https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=1000&auto=format&fit=crop&q=85",
+    imageAlt: "University students studying together",
+    icon: Users,
     color: "purple",
-    button: "Try Recognition",
+    button: "Explore Students",
     href: "/recognition",
   },
   {
-    title: "Face check and student search",
-    subtitle: "Private self-check or Student Affairs directory search",
+    title: "Registration Management",
+    subtitle: "Manage student registration records",
     points: [
-      "Students compare only with their own enrolled profile",
-      "Student Affairs can search enrolled student faces",
-      "Student Affairs can search a group photo",
-      "Calculate similarity distance",
-      "Review matching results",
+      "Review registration information",
+      "Check student details",
+      "Manage registration records",
+      "Monitor registration status",
     ],
     image:
-      "https://cdn.sanity.io/images/n3llol44/production/e8f2978219f25f29ca668c560a6ec3bb0a47dca0-1024x1024.png",
-    imageAlt: "Two facial portraits compared with biometric landmarks",
-    icon: Fingerprint,
+      "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=1000&auto=format&fit=crop&q=85",
+    imageAlt: "Student working on academic documents",
+    icon: FileCheck,
     color: "green",
-    button: "Try Matching",
+    button: "Explore Management",
     href: "/facematching",
   },
 ];
@@ -90,194 +91,320 @@ const colorStyles = {
 };
 
 const content = {
-  badge: "ABOUT CAMPUS ENROLLMENT",
-  heroTitle: "Student services in one place.",
-  heroHighlight: "Enrollment, faces, and notices.",
+  badge: "SMART STUDENT REGISTRATION SYSTEM",
+
+  heroTitle: "Student registration made simple.",
+
+  heroHighlight: "A smarter way to manage students.",
+
   heroDescription:
-    "SSRS brings student records, face enrollment, student face search, recognition, and university notices together in one workspace.",
-  whyLabel: "WHAT IT HELPS WITH",
-  whyTitle: "One workspace for student enrollment",
+    "SSRS is a digital platform designed to simplify student registration and student information management. It provides a convenient and organized way to manage student records and registration activities.",
+
+  whyLabel: "ABOUT OUR SYSTEM",
+
+  whyTitle: "A smarter approach to student registration",
+
   whyDescription:
-    "Student Affairs manages invitations and student records. Students can manage their own face enrollment, run private face checks, and read university notices.",
+    "Smart Student Registration System (SSRS) is developed to make student registration easier and more efficient through a centralized digital platform. It helps organize student information and simplify registration-related activities.",
+
   whySecond:
-    "Student face search is restricted to Student Affairs. A student’s private face check compares an image only with that signed-in student’s enrolled profile.",
-  featureTitle: "Tools in SSRS",
-  featureDescription: "Choose the university service that fits your task.",
-  privacyLabel: "RESPONSIBLE USE",
-  privacyTitle: "Use face data thoughtfully",
+    "By reducing manual paperwork and improving information management, SSRS aims to provide a more convenient experience for students and university administrators.",
+
+  featureTitle: "What SSRS Offers",
+
+  featureDescription:
+    "Explore the main features designed to support student registration and information management.",
+
+  privacyLabel: "DATA PRIVACY & SECURITY",
+
+  privacyTitle: "Protecting student information",
+
   privacyDescription:
-    "Face photos and profiles are sensitive. Upload only images you have permission to use. Similarity scores are estimates, not proof of identity, and results should be reviewed by a person.",
-  footer: "SSRS · University student services",
+    "Student information is important and must be handled responsibly. SSRS supports organized student record management and appropriate access to registration information.",
+
+  footer: "SSRS · Smart Student Registration System",
 };
 
 export default function AboutPage() {
   return (
     <main
       lang="en"
-      className="min-h-screen w-full min-w-0 overflow-x-hidden bg-transparent text-slate-900 dark:bg-transparent dark:text-white"
+      className="relative min-h-screen h-auto w-full min-w-0 overflow-x-hidden bg-transparent text-slate-900 dark:bg-transparent dark:text-white"
     >
-      {/* HERO */}
-      <section className="mx-3 mt-3 overflow-hidden rounded-[26px] bg-gradient-to-br from-[#132c50] via-[#14243e] to-[#211c45] px-5 py-8 text-white shadow-sm sm:mx-5 sm:px-8 sm:py-10">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2">
-              <Sparkles size={15} className="text-amber-300" />
-              <span className="text-xs font-semibold tracking-wider">{content.badge}</span>
+
+      {/* HERO SECTION */}
+
+      <section className="mx-3 mt-3 overflow-hidden rounded-[22px] bg-gradient-to-br from-[#132c50] via-[#14243e] to-[#211c45] px-5 py-6 text-white shadow-sm sm:mx-5 sm:px-7 sm:py-8">
+
+        <div className="mx-auto w-full max-w-7xl">
+
+          <div className="mb-5">
+            <div className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5">
+
+              <Sparkles size={13} className="shrink-0 text-amber-300" />
+
+              <span className="text-[10px] font-semibold tracking-wider">
+                {content.badge}
+              </span>
+
             </div>
           </div>
 
-          <h1 className="w-full max-w-none text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
+          <h1 className="whitespace-normal break-words text-2xl font-bold leading-tight sm:text-3xl lg:text-[34px]">
+
             {content.heroTitle}
-            <span className="block bg-gradient-to-r from-blue-300 to-cyan-200 bg-clip-text text-3xl text-transparent sm:text-4xl lg:text-5xl">
+
+            <span className="mt-1 block whitespace-normal break-words bg-gradient-to-r from-blue-300 to-cyan-200 bg-clip-text text-2xl text-transparent sm:text-3xl lg:text-[30px]">
               {content.heroHighlight}
             </span>
+
           </h1>
 
-          <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
+          <p className="mt-3 w-full max-w-3xl whitespace-normal break-words text-[12px] leading-6 text-slate-300 sm:text-[13px]">
             {content.heroDescription}
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-5 text-xs text-slate-300 sm:text-sm">
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-slate-300 sm:text-xs">
+
             <span className="flex items-center gap-2">
-              <ScanFace size={17} className="text-cyan-300" /> Face tools
+              <GraduationCap size={15} className="shrink-0 text-cyan-300" />
+              Student Registration
             </span>
+
             <span className="flex items-center gap-2">
-              <ShieldCheck size={17} className="text-cyan-300" /> Image review
+              <ShieldCheck size={15} className="shrink-0 text-cyan-300" />
+              Student Information
             </span>
+
           </div>
+
         </div>
       </section>
 
       {/* ABOUT OUR SYSTEM */}
-      <section className="px-5 py-8 sm:px-8 sm:py-10">
-        <div className="mx-auto grid max-w-7xl items-center gap-6 md:grid-cols-2">
-          <div>
-            <p className="mb-2 text-xs font-bold tracking-[0.18em] text-blue-600 dark:text-blue-400">
+
+      <section className="px-5 py-6 sm:px-8 sm:py-7">
+
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-5 md:grid-cols-2">
+
+          <div className="min-w-0">
+
+            <p className="mb-2 text-[10px] font-bold tracking-[0.18em] text-blue-600 dark:text-blue-400">
               {content.whyLabel}
             </p>
-            <h2 className="text-2xl font-bold leading-tight sm:text-3xl">
+
+            <h2 className="whitespace-normal break-words text-xl font-bold leading-tight sm:text-2xl">
               {content.whyTitle}
             </h2>
-            <p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-300">
+
+            <p className="mt-3 whitespace-normal break-words text-[12px] leading-6 text-slate-600 dark:text-slate-300">
               {content.whyDescription}
             </p>
-            <p className="mt-3 text-sm leading-7 text-slate-600 dark:text-slate-300">
+
+            <p className="mt-2 whitespace-normal break-words text-[12px] leading-6 text-slate-600 dark:text-slate-300">
               {content.whySecond}
             </p>
+
           </div>
 
-          <div className="relative h-[190px] overflow-hidden rounded-[22px] border border-slate-200 dark:border-slate-700 sm:h-[220px]">
+          <div className="relative h-[165px] min-w-0 overflow-hidden rounded-[18px] border border-slate-200 dark:border-slate-700 sm:h-[185px]">
+
             <img
-              src="https://facelinkpr.com/img/concepto-de-collage-de-reconocimiento-facial-_2_-_1_.webp"
-              alt="Portrait with facial landmark mapping for AI face analysis"
+              src="https://images.unsplash.com/photo-1562774053-701939374585?w=1200&auto=format&fit=crop&q=85"
+              alt="University campus building"
               className="h-full w-full object-cover"
             />
+
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 to-transparent" />
-            <div className="absolute bottom-4 left-4 flex items-center gap-3 text-white">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-white/20 backdrop-blur-md">
-                <Eye size={20} />
+
+            <div className="absolute bottom-3 left-3 flex max-w-[90%] items-center gap-2 text-white">
+
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/20 backdrop-blur-md">
+                <BookOpen size={17} />
               </div>
-              <div>
-                <p className="text-sm font-semibold">SSRS</p>
-                <p className="text-xs text-white/70">Student and face services</p>
+
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">SSRS</p>
+
+                <p className="whitespace-normal break-words text-[10px] text-white/70">
+                  Smart Student Registration System
+                </p>
               </div>
+
             </div>
+
           </div>
+
         </div>
       </section>
 
       {/* KEY FEATURES */}
-      <section className="px-5 pb-10 sm:px-8">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-5 flex items-center gap-3">
-            <Sparkles size={22} className="text-purple-500" />
-            <div>
-              <h2 className="text-xl font-bold sm:text-2xl">{content.featureTitle}</h2>
-              <p className="mt-1 text-xs leading-6 text-slate-500 dark:text-slate-400 sm:text-sm">
+
+      <section className="px-5 pb-7 sm:px-8">
+
+        <div className="mx-auto w-full max-w-7xl">
+
+          <div className="mb-4 flex min-w-0 items-center gap-3">
+
+            <Sparkles size={19} className="shrink-0 text-purple-500" />
+
+            <div className="min-w-0">
+
+              <h2 className="text-lg font-bold sm:text-xl">
+                {content.featureTitle}
+              </h2>
+
+              <p className="mt-1 whitespace-normal break-words text-[11px] leading-5 text-slate-500 dark:text-slate-400 sm:text-xs">
                 {content.featureDescription}
               </p>
+
             </div>
+
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+
             {features.map((feature) => {
+
               const Icon = feature.icon;
-              const style = colorStyles[feature.color as keyof typeof colorStyles];
+
+              const style =
+                colorStyles[feature.color as keyof typeof colorStyles];
 
               return (
                 <article
                   key={feature.title}
-                  className={`flex min-w-0 flex-col overflow-hidden rounded-[20px] border p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg ${style.card}`}
+                  className={`flex min-w-0 flex-col overflow-hidden rounded-[17px] border p-3 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg ${style.card}`}
                 >
-                  <div className="mb-4 flex min-h-[52px] items-center gap-3">
-                    <div className={`flex size-12 shrink-0 items-center justify-center rounded-[16px] ${style.icon}`}>
-                      <Icon size={23} />
+
+                  <div className="mb-3 flex min-h-[42px] min-w-0 items-center gap-2">
+
+                    <div
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${style.icon}`}
+                    >
+                      <Icon size={20} />
                     </div>
+
                     <div className="min-w-0">
-                      <h3 className="text-sm font-bold leading-6 text-slate-900 dark:text-white">
+
+                      <h3 className="whitespace-normal break-words text-xs font-bold leading-5 text-slate-900 dark:text-white">
                         {feature.title}
                       </h3>
-                      <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+
+                      <p className="whitespace-normal break-words text-[10px] leading-4 text-slate-500 dark:text-slate-400">
                         {feature.subtitle}
                       </p>
+
                     </div>
+
                   </div>
 
-                  <div className="relative flex h-[175px] items-center justify-center overflow-hidden rounded-[16px] border border-black/5 bg-white dark:border-white/10 dark:bg-slate-900 sm:h-[165px] xl:h-[175px]">
+                  <div className="relative flex h-[145px] items-center justify-center overflow-hidden rounded-xl border border-black/5 bg-white dark:border-white/10 dark:bg-slate-900">
+
                     <img
                       src={feature.image}
                       alt={feature.imageAlt}
                       loading="lazy"
                       className="h-full w-full object-cover object-center"
                     />
+
                   </div>
 
-                  <div className="my-4 flex-1 space-y-2">
+                  <div className="my-3 flex-1 space-y-1">
+
                     {feature.points.map((point) => (
-                      <div key={point} className="flex items-start gap-2">
-                        <Check size={15} className={`mt-1 shrink-0 ${style.check}`} strokeWidth={2.5} />
-                        <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">{point}</p>
+
+                      <div
+                        key={point}
+                        className="flex min-w-0 items-start gap-2"
+                      >
+
+                        <Check
+                          size={13}
+                          className={`mt-1 shrink-0 ${style.check}`}
+                          strokeWidth={2.5}
+                        />
+
+                        <p className="min-w-0 whitespace-normal break-words text-[11px] leading-5 text-slate-600 dark:text-slate-300">
+                          {point}
+                        </p>
+
                       </div>
+
                     ))}
+
                   </div>
 
                   <Link
                     href={feature.href}
-                    className={`mt-auto flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white transition ${style.button}`}
+                    className={`mt-auto flex min-h-9 w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-center text-[11px] font-semibold text-white transition ${style.button}`}
                   >
+
                     {feature.button}
-                    <ArrowRight size={15} />
+
+                    <ArrowRight size={13} className="shrink-0" />
+
                   </Link>
+
                 </article>
               );
+
             })}
+
           </div>
+
         </div>
       </section>
 
-      {/* PRIVACY */}
-      <section className="px-5 pb-10 sm:px-8">
-        <div className="mx-auto max-w-7xl overflow-hidden rounded-[24px] bg-[#13243d] p-6 text-white sm:p-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-[15px] bg-white/10">
-              <LockKeyhole size={24} className="text-cyan-300" />
+      {/* PRIVACY SECTION */}
+
+      <section className="px-5 pb-7 sm:px-8">
+
+        <div className="mx-auto w-full max-w-7xl overflow-hidden rounded-[20px] bg-[#13243d] p-5 text-white sm:p-6">
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
+              <LockKeyhole size={20} className="text-cyan-300" />
             </div>
-            <div className="max-w-3xl">
-              <p className="text-xs font-bold tracking-wider text-cyan-300">{content.privacyLabel}</p>
-              <h2 className="mt-2 text-xl font-bold leading-8">{content.privacyTitle}</h2>
-              <p className="mt-2 text-sm leading-7 text-slate-300">{content.privacyDescription}</p>
+
+            <div className="min-w-0 max-w-3xl">
+
+              <p className="text-[10px] font-bold tracking-wider text-cyan-300">
+                {content.privacyLabel}
+              </p>
+
+              <h2 className="mt-1 whitespace-normal break-words text-lg font-bold leading-7">
+                {content.privacyTitle}
+              </h2>
+
+              <p className="mt-2 whitespace-normal break-words text-[12px] leading-6 text-slate-300">
+                {content.privacyDescription}
+              </p>
+
             </div>
-            <ShieldCheck size={52} strokeWidth={1} className="hidden shrink-0 text-white/25 sm:ml-auto sm:block" />
+
+            <ShieldCheck
+              size={42}
+              strokeWidth={1}
+              className="hidden shrink-0 text-white/25 sm:ml-auto sm:block"
+            />
+
           </div>
+
         </div>
       </section>
 
       {/* FOOTER */}
-      <footer className="border-t border-slate-200 px-5 py-5 text-center dark:border-slate-800">
-        <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">
+
+      <footer className="mt-2 border-t border-slate-200 px-5 py-4 text-center dark:border-slate-800">
+
+        <p className="whitespace-normal break-words text-[10px] leading-5 text-slate-500 dark:text-slate-400">
           © {new Date().getFullYear()} {content.footer}. All rights reserved.
         </p>
+
       </footer>
+
     </main>
   );
 }
